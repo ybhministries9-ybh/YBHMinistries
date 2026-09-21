@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { sql } from '@vercel/postgres';
 import { parseKeyFromUrl, getPresignedGetUrl } from '@/lib/r2';
+import { toEventRegistrationFormType } from '@/lib/eventRegistrationForms';
 
 /**
  * GET /api/events
@@ -27,6 +28,7 @@ export async function GET(_request: NextRequest) {
         what_to_bring as "whatToBring",
         registration_enabled as "registrationEnabled",
         "24hrsworship_enabled" as "enable24hrWorshipForm",
+        registration_form_type as "registrationFormType",
         registration_description as "registrationDescription",
         national_fee as "nationalFee",
         international_fee as "internationalFee",
@@ -56,6 +58,7 @@ export async function GET(_request: NextRequest) {
       registration: {
         enabled: row.registrationEnabled || false,
         enable24hrWorshipForm: row.enable24hrWorshipForm || false,
+        formType: toEventRegistrationFormType(row.registrationFormType),
         description: row.registrationDescription,
         nationalFee: row.nationalFee,
         internationalFee: row.internationalFee,

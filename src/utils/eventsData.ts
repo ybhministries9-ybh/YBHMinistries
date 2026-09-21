@@ -1,4 +1,6 @@
 // Shared events data for use across the application
+import type { EventRegistrationFormType } from '../lib/eventRegistrationForms';
+
 export interface Event {
   id: number;
   title: string;
@@ -19,6 +21,9 @@ export interface Event {
     nationalFee?: number;
     internationalFee?: number;
     registrationFee?: number;
+    enable24hrWorshipForm?: boolean;
+    /** Which form the "Enroll Now" button links to */
+    formType?: EventRegistrationFormType;
   };
 }
 

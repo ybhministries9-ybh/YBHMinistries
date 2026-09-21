@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { sql } from '@vercel/postgres';
 import { resolveSessionAndActorFromAuthHeader, readOnlyResponse } from '@/lib/sessions';
 import { deleteObject, parseKeyFromUrl, PRIVATE_BUCKET } from '@/lib/r2';
+import { toEventRegistrationFormType } from '@/lib/eventRegistrationForms';
 
 /**
  * GET /api/admin/events
@@ -28,6 +29,7 @@ export async function GET(_request: NextRequest) {
         what_to_bring as "whatToBring",
         registration_enabled as "registrationEnabled",
         "24hrsworship_enabled" as "enable24hrWorshipForm",
+        registration_form_type as "registrationFormType",
         registration_description as "registrationDescription",
         national_fee as "nationalFee",
         international_fee as "internationalFee",
@@ -58,6 +60,7 @@ export async function GET(_request: NextRequest) {
       registration: {
         enabled: row.registrationEnabled || false,
         enable24hrWorshipForm: row.enable24hrWorshipForm || false,
+        formType: toEventRegistrationFormType(row.registrationFormType),
         description: row.registrationDescription || '',
         nationalFee: row.nationalFee,
         internationalFee: row.internationalFee,
@@ -140,6 +143,7 @@ export async function POST(request: NextRequest) {
         what_to_bring,
         registration_enabled,
         "24hrsworship_enabled",
+        registration_form_type,
         registration_description,
         national_fee,
         international_fee,
@@ -163,6 +167,7 @@ export async function POST(request: NextRequest) {
         ${whatToBring || []},
         ${registration?.enabled || false},
         ${registration?.enable24hrWorshipForm || false},
+        ${toEventRegistrationFormType(registration?.formType)},
         ${registration?.description || null},
         ${registration?.nationalFee || null},
         ${registration?.internationalFee || null},
@@ -272,6 +277,7 @@ export async function PUT(request: NextRequest) {
         what_to_bring = ${whatToBring || []},
         registration_enabled = ${registration?.enabled || false},
         "24hrsworship_enabled" = ${registration?.enable24hrWorshipForm || false},
+        registration_form_type = ${toEventRegistrationFormType(registration?.formType)},
         registration_description = ${registration?.description || null},
         national_fee = ${registration?.nationalFee || null},
         international_fee = ${registration?.internationalFee || null},

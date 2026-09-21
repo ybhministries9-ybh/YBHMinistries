@@ -21,6 +21,9 @@ CREATE TABLE IF NOT EXISTS events (
     what_to_bring TEXT[], -- Array of items to bring
     registration_enabled BOOLEAN DEFAULT false,
     "24hrsworship_enabled" BOOLEAN DEFAULT false,
+    -- Which form the "Enroll Now" button links to when registration is enabled
+    registration_form_type VARCHAR(20) NOT NULL DEFAULT 'contact'
+        CHECK (registration_form_type IN ('contact', 'student', 'worship24')),
     registration_description TEXT,
     national_fee INTEGER, -- In rupees
     international_fee INTEGER, -- In rupees

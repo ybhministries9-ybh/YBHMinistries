@@ -8,6 +8,7 @@ import logger from '../../lib/logger';
 import SharePopup from '../SharePopup';
 import Worship24Section from '../Worship24Section';
 import { getEvents, type Event } from "../../utils/eventsData";
+import { getEventRegistrationRoute } from '../../lib/eventRegistrationForms';
 import { hidePageLoader } from '../../utils/pageLoader';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Legend, ResponsiveContainer, LabelList } from 'recharts';
 
@@ -557,7 +558,7 @@ export function NewsPage() {
                     )}
 
                     <button
-                      onClick={() => router.push('/contact?tab=student-form')}
+                      onClick={() => router.push(getEventRegistrationRoute(selectedEvent.registration?.formType))}
                       className="w-full bg-[#FDB813] hover:bg-[#e5a711] transition-colors text-black py-2 rounded-full shadow-lg font-semibold text-center cursor-pointer"
                       aria-label={t('news:events.enrollNow')}
                     >

@@ -1,8 +1,7 @@
 "use client";
-import React, { useEffect, useState, useMemo, useCallback } from 'react';
+import React, { useEffect, useState, useMemo, useCallback, memo } from 'react';
 import { Book, ChevronsLeft, ChevronLeft, ChevronRight, ChevronsRight, Download, ArrowUpDown } from 'lucide-react';
 import ManageSlots from './ManageSlots';
-import { ConfirmDialog } from './ConfirmDialog';
 import { accentGold } from '../../utils/theme';
 import Link from 'next/link';
 import { downloadExcelFile } from '@/lib/exportUtils';
@@ -39,6 +38,49 @@ function getAuthHeader() {
     return {};
   }
 }
+
+const goldBtnClass = (_disabled: boolean) => `px-3 py-2 rounded bg-[#FDB813] text-black disabled:opacity-60 disabled:cursor-not-allowed hover:bg-[#FDB813]/90 transition-colors ${!_disabled ? 'cursor-pointer' : ''}`;
+
+// Each tab renders this twice -- once for the stacked card list shown below the
+// md breakpoint, once for the desktop table -- so the layout is the only thing
+// that varies between them.
+const PAGER_WRAPPER_CLASS = {
+  mobile: 'md:hidden flex items-center justify-between mt-3',
+  desktop: 'hidden md:flex items-center justify-between mt-3 px-2',
+} as const;
+
+type PagerProps = {
+  variant: keyof typeof PAGER_WRAPPER_CLASS;
+  page: number;
+  /** Already floored at 1 by the caller, so Last Page never targets page 0 */
+  totalPages: number;
+  hasMore: boolean;
+  setPage: React.Dispatch<React.SetStateAction<number>>;
+};
+
+/** First/Previous/Next/Last pager shared by all three Contacts tabs. */
+const Pager = memo(function Pager({ variant, page, totalPages, hasMore, setPage }: PagerProps) {
+  const atFirstPage = page <= 1;
+  return (
+    <div className={PAGER_WRAPPER_CLASS[variant]}>
+      <div className="text-sm text-gray-400">Page {page}/{totalPages}</div>
+      <div className="flex items-center gap-2">
+        <button disabled={atFirstPage} onClick={() => setPage(1)} className={goldBtnClass(atFirstPage)} title="First Page">
+          <ChevronsLeft size={16} />
+        </button>
+        <button disabled={atFirstPage} onClick={() => setPage(p => Math.max(1, p - 1))} className={goldBtnClass(atFirstPage)} title="Previous Page">
+          <ChevronLeft size={16} />
+        </button>
+        <button disabled={!hasMore} onClick={() => setPage(p => p + 1)} className={goldBtnClass(!hasMore)} title="Next Page">
+          <ChevronRight size={16} />
+        </button>
+        <button disabled={!hasMore} onClick={() => setPage(totalPages)} className={goldBtnClass(!hasMore)} title="Last Page">
+          <ChevronsRight size={16} />
+        </button>
+      </div>
+    </div>
+  );
+});
 
 export function ContactsManager({ forcedActiveTab }: { forcedActiveTab?: 'hms' | 'getintouch' | 'worship24' }) {
   const searchParams = useSearchParams();
@@ -86,7 +128,6 @@ export function ContactsManager({ forcedActiveTab }: { forcedActiveTab?: 'hms' |
   const [worshipExportYear, setWorshipExportYear] = useState<string>('');
   const [worshipExportStatus, setWorshipExportStatus] = useState<string>('');
   const [worshipYears, setWorshipYears] = useState<number[] | null>(null);
-  const [showWorshipExportFilterModal, setShowWorshipExportFilterModal] = useState(false);
   
   // Export filters for HMS
   const [hmsExportMonth, setHmsExportMonth] = useState<string>('');
@@ -110,6 +151,11 @@ export function ContactsManager({ forcedActiveTab }: { forcedActiveTab?: 'hms' |
   const [totalCount, setTotalCount] = useState<number>(0);
   const [worshipTotalCount, setWorshipTotalCount] = useState<number>(0);
   const [hmsTotalCount, setHmsTotalCount] = useState<number>(0);
+
+  // Page count for a tab's pager. Floors at 1 so an empty result set reads as
+  // "Page 1/1" rather than "Page 1/0", and Last Page can never jump to page 0.
+  const totalPages = (total: number) => Math.max(1, Math.ceil(total / pageSize));
+
   // replaced modal flow with separate detail page; no selected state here
   const [sortBy, setSortBy] = useState<string>('created_at');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
@@ -428,10 +474,8 @@ export function ContactsManager({ forcedActiveTab }: { forcedActiveTab?: 'hms' |
 
   // Export worship24 data to Excel
   const handleWorshipExport = useCallback(async () => {
-    if (!worshipExportMonth || !worshipExportYear) {
-      setShowWorshipExportFilterModal(true);
-      return;
-    }
+    // Month/Year are optional filters. With neither selected the API exports
+    // every booking across all years and months.
     try {
       setExporting(true);
       const params = new URLSearchParams();
@@ -797,24 +841,19 @@ export function ContactsManager({ forcedActiveTab }: { forcedActiveTab?: 'hms' |
 
   const isWorshipExportDisabled = useMemo(() => {
     if (isViewer || exporting) return true;
-    const currentYear = new Date().getFullYear();
-    const currentMonth = new Date().getMonth() + 1;
+    // A future month/year can have no bookings yet, so keep that blocked.
     if (worshipExportYear && worshipExportMonth) {
+      const currentYear = new Date().getFullYear();
+      const currentMonth = new Date().getMonth() + 1;
       const selectedYear = parseInt(worshipExportYear);
       const selectedMonth = parseInt(worshipExportMonth);
-      if (selectedYear === currentYear && selectedMonth > currentMonth) return true;
       if (selectedYear > currentYear) return true;
-      // With both Month and Year selected, the export always produces the
-      // full 48-slot schedule (booked + open slots), so it's never blocked
-      // by an empty result count -- a month with zero bookings still yields
-      // 48 "Available" rows.
-      return false;
+      if (selectedYear === currentYear && selectedMonth > currentMonth) return true;
     }
-    // Without both Month and Year selected, export falls back to listing
-    // matching submissions only, so there's nothing to export when the
-    // filtered table is empty.
-    return worshipTotalCount === 0;
-  }, [isViewer, exporting, worshipTotalCount, worshipExportMonth, worshipExportYear]);
+    // Otherwise the export is always available: with no Month/Year selected it
+    // covers every booking across all years and months.
+    return false;
+  }, [isViewer, exporting, worshipExportMonth, worshipExportYear]);
 
   const handleSort = useCallback((column: string) => {
     if (sortBy === column) {
@@ -826,7 +865,6 @@ export function ContactsManager({ forcedActiveTab }: { forcedActiveTab?: 'hms' |
     }
   }, [sortBy]);
 
-  const goldBtnClass = (_disabled: boolean) => `px-3 py-2 rounded bg-[#FDB813] text-black disabled:opacity-60 disabled:cursor-not-allowed hover:bg-[#FDB813]/90 transition-colors ${!_disabled ? 'cursor-pointer' : ''}`;
 
   // navigation to detail page will be handled by link/button
 
@@ -1051,42 +1089,22 @@ export function ContactsManager({ forcedActiveTab }: { forcedActiveTab?: 'hms' |
                 </div>
 
                 {/* Pagination controls (mobile) */}
-                <div className="md:hidden flex items-center justify-between mt-3">
-                  <div className="text-sm text-gray-400">Page {page}</div>
-                  <div className="flex items-center gap-2">
-                    <button disabled={page <= 1} onClick={() => setPage(1)} className={goldBtnClass(page <= 1)} title="First Page">
-                      <ChevronsLeft size={16} />
-                    </button>
-                    <button disabled={page <= 1} onClick={() => setPage(p => Math.max(1, p - 1))} className={goldBtnClass(page <= 1)} title="Previous Page">
-                      <ChevronLeft size={16} />
-                    </button>
-                    <button disabled={!hasMore} onClick={() => setPage(p => p + 1)} className={goldBtnClass(!hasMore)} title="Next Page">
-                      <ChevronRight size={16} />
-                    </button>
-                    <button disabled={!hasMore} onClick={() => setPage(Math.ceil(hmsTotalCount / pageSize))} className={goldBtnClass(!hasMore)} title="Last Page">
-                      <ChevronsRight size={16} />
-                    </button>
-                  </div>
-                </div>
+                <Pager
+                  variant="mobile"
+                  page={page}
+                  totalPages={totalPages(hmsTotalCount)}
+                  hasMore={hasMore}
+                  setPage={setPage}
+                />
 
                 {/* Pagination controls (desktop) */}
-                <div className="hidden md:flex items-center justify-between mt-3 px-2">
-                  <div className="text-sm text-gray-400">Page {page}</div>
-                  <div className="flex items-center gap-2">
-                    <button disabled={page <= 1} onClick={() => setPage(1)} className={goldBtnClass(page <= 1)} title="First Page">
-                      <ChevronsLeft size={16} />
-                    </button>
-                    <button disabled={page <= 1} onClick={() => setPage(p => Math.max(1, p - 1))} className={goldBtnClass(page <= 1)} title="Previous Page">
-                      <ChevronLeft size={16} />
-                    </button>
-                    <button disabled={!hasMore} onClick={() => setPage(p => p + 1)} className={goldBtnClass(!hasMore)} title="Next Page">
-                      <ChevronRight size={16} />
-                    </button>
-                    <button disabled={!hasMore} onClick={() => setPage(Math.ceil(hmsTotalCount / pageSize))} className={goldBtnClass(!hasMore)} title="Last Page">
-                      <ChevronsRight size={16} />
-                    </button>
-                  </div>
-                </div>
+                <Pager
+                  variant="desktop"
+                  page={page}
+                  totalPages={totalPages(hmsTotalCount)}
+                  hasMore={hasMore}
+                  setPage={setPage}
+                />
               </div>
             </div>
           )}
@@ -1266,41 +1284,21 @@ export function ContactsManager({ forcedActiveTab }: { forcedActiveTab?: 'hms' |
                       {contactsRowsMobile}
                     </div>
 
-                    <div className="md:hidden flex items-center justify-between mt-3">
-                      <div className="text-sm text-gray-400">Page {page}</div>
-                      <div className="flex items-center gap-2">
-                        <button disabled={page <= 1} onClick={() => setPage(1)} className={goldBtnClass(page <= 1)} title="First Page">
-                          <ChevronsLeft size={16} />
-                        </button>
-                        <button disabled={page <= 1} onClick={() => setPage(p => Math.max(1, p - 1))} className={goldBtnClass(page <= 1)} title="Previous Page">
-                          <ChevronLeft size={16} />
-                        </button>
-                        <button disabled={!hasMore} onClick={() => setPage(p => p + 1)} className={goldBtnClass(!hasMore)} title="Next Page">
-                          <ChevronRight size={16} />
-                        </button>
-                        <button disabled={!hasMore} onClick={() => setPage(Math.ceil(totalCount / pageSize))} className={goldBtnClass(!hasMore)} title="Last Page">
-                          <ChevronsRight size={16} />
-                        </button>
-                      </div>
-                    </div>
+                    <Pager
+                      variant="mobile"
+                      page={page}
+                      totalPages={totalPages(totalCount)}
+                      hasMore={hasMore}
+                      setPage={setPage}
+                    />
 
-                    <div className="hidden md:flex items-center justify-between mt-3 px-2">
-                      <div className="text-sm text-gray-400">Page {page}</div>
-                      <div className="flex items-center gap-2">
-                        <button disabled={page <= 1} onClick={() => setPage(1)} className={goldBtnClass(page <= 1)} title="First Page">
-                          <ChevronsLeft size={16} />
-                        </button>
-                        <button disabled={page <= 1} onClick={() => setPage(p => Math.max(1, p - 1))} className={goldBtnClass(page <= 1)} title="Previous Page">
-                          <ChevronLeft size={16} />
-                        </button>
-                        <button disabled={!hasMore} onClick={() => setPage(p => p + 1)} className={goldBtnClass(!hasMore)} title="Next Page">
-                          <ChevronRight size={16} />
-                        </button>
-                        <button disabled={!hasMore} onClick={() => setPage(Math.ceil(totalCount / pageSize))} className={goldBtnClass(!hasMore)} title="Last Page">
-                          <ChevronsRight size={16} />
-                        </button>
-                      </div>
-                    </div>
+                    <Pager
+                      variant="desktop"
+                      page={page}
+                      totalPages={totalPages(totalCount)}
+                      hasMore={hasMore}
+                      setPage={setPage}
+                    />
                   </div>
                 </div>
               )}
@@ -1414,16 +1412,11 @@ export function ContactsManager({ forcedActiveTab }: { forcedActiveTab?: 'hms' |
                       className="px-3 py-2 rounded bg-green-600 text-white font-semibold hover:bg-green-700 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
                       title={worshipExportMonth && worshipExportYear
                         ? 'Exports all 48 timeslots for the selected month (booked slots show details, open slots are left blank)'
-                        : 'Select both Month and Year from the dropdowns above to export the full 48-slot schedule'}
+                        : 'Exports all bookings across every month and year'}
                     >
                       <Download size={16} />
                       {exporting ? 'Exporting...' : 'Export to Excel'}
                     </button>
-                    <p className="text-xs text-gray-400">
-                      {worshipExportMonth && worshipExportYear
-                        ? 'Full 48-slot schedule for the selected month/year'
-                        : 'Select Month + Year to enable export'}
-                    </p>
                   </div>
                 </div>
 
@@ -1483,41 +1476,21 @@ export function ContactsManager({ forcedActiveTab }: { forcedActiveTab?: 'hms' |
                         {worshipRowsMobile}
                       </div>
 
-                      <div className="md:hidden flex items-center justify-between mt-3">
-                        <div className="text-sm text-gray-400">Page {page}</div>
-                        <div className="flex items-center gap-2">
-                          <button disabled={page <= 1} onClick={() => setPage(1)} className={goldBtnClass(page <= 1)} title="First Page">
-                            <ChevronsLeft size={16} />
-                          </button>
-                          <button disabled={page <= 1} onClick={() => setPage(p => Math.max(1, p - 1))} className={goldBtnClass(page <= 1)} title="Previous Page">
-                            <ChevronLeft size={16} />
-                          </button>
-                          <button disabled={!hasMore} onClick={() => setPage(p => p + 1)} className={goldBtnClass(!hasMore)} title="Next Page">
-                            <ChevronRight size={16} />
-                          </button>
-                          <button disabled={!hasMore} onClick={() => setPage(Math.ceil(worshipTotalCount / pageSize))} className={goldBtnClass(!hasMore)} title="Last Page">
-                            <ChevronsRight size={16} />
-                          </button>
-                        </div>
-                      </div>
+                      <Pager
+                        variant="mobile"
+                        page={page}
+                        totalPages={totalPages(worshipTotalCount)}
+                        hasMore={hasMore}
+                        setPage={setPage}
+                      />
 
-                      <div className="hidden md:flex items-center justify-between mt-3 px-2">
-                        <div className="text-sm text-gray-400">Page {page}</div>
-                        <div className="flex items-center gap-2">
-                          <button disabled={page <= 1} onClick={() => setPage(1)} className={goldBtnClass(page <= 1)} title="First Page">
-                            <ChevronsLeft size={16} />
-                          </button>
-                          <button disabled={page <= 1} onClick={() => setPage(p => Math.max(1, p - 1))} className={goldBtnClass(page <= 1)} title="Previous Page">
-                            <ChevronLeft size={16} />
-                          </button>
-                          <button disabled={!hasMore} onClick={() => setPage(p => p + 1)} className={goldBtnClass(!hasMore)} title="Next Page">
-                            <ChevronRight size={16} />
-                          </button>
-                          <button disabled={!hasMore} onClick={() => setPage(Math.ceil(worshipTotalCount / pageSize))} className={goldBtnClass(!hasMore)} title="Last Page">
-                            <ChevronsRight size={16} />
-                          </button>
-                        </div>
-                      </div>
+                      <Pager
+                        variant="desktop"
+                        page={page}
+                        totalPages={totalPages(worshipTotalCount)}
+                        hasMore={hasMore}
+                        setPage={setPage}
+                      />
                     </div>
                   </div>
                 )}
@@ -1529,17 +1502,6 @@ export function ContactsManager({ forcedActiveTab }: { forcedActiveTab?: 'hms' |
         )}
 
       {/* "Other" tab removed; only HMS Enrollments are shown here now */}
-
-      <ConfirmDialog
-        isOpen={showWorshipExportFilterModal}
-        title="Select Month & Year"
-        message="Please select both Month and Year from the dropdowns to export the 24 Hours Worship schedule."
-        onConfirm={() => setShowWorshipExportFilterModal(false)}
-        onCancel={() => setShowWorshipExportFilterModal(false)}
-        confirmText="OK"
-        type="warning"
-        hideCancel
-      />
     </div>
   );
 }

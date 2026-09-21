@@ -9,6 +9,11 @@ import { toast } from 'sonner';
 import usePresignUpload from '@/hooks/usePresignUpload';
 import { useAdminUser } from '@/hooks/useAdminUser';
 import {
+  DEFAULT_EVENT_REGISTRATION_FORM,
+  EVENT_REGISTRATION_FORMS,
+  type EventRegistrationFormType,
+} from '@/lib/eventRegistrationForms';
+import {
   Dialog,
   DialogContent,
   DialogHeader,
@@ -39,6 +44,8 @@ interface Event {
     internationalFee?: number;
     registrationFee?: number;
     enable24hrWorshipForm?: boolean;
+    /** Which form the public "Enroll Now" button links to */
+    formType?: EventRegistrationFormType;
   };
   published: boolean;
 }
@@ -130,7 +137,8 @@ export function EventsManager() {
           nationalFee: 0,
           internationalFee: 0,
           registrationFee: 0,
-          enable24hrWorshipForm: false
+          enable24hrWorshipForm: false,
+          formType: DEFAULT_EVENT_REGISTRATION_FORM
         },
         published: true
       };
@@ -1047,9 +1055,39 @@ export function EventsManager() {
                           })}
                           className="cursor-pointer"
                           disabled={!isEditing}
+                          id={`enable-registration-${event.id}`}
                         />
-                        <label className="text-sm text-white" htmlFor={`enable-registration-${event.id}`}>Enable Registration</label>
+                        <label className="text-sm text-white cursor-pointer" htmlFor={`enable-registration-${event.id}`}>Enable Registration</label>
                       </div>
+
+                      {/* Which form the public "Enroll Now" button links to */}
+                      {event.registration.enabled && (
+                        <fieldset className="space-y-2 mb-3 pl-6" disabled={!isEditing}>
+                          <legend className="text-sm text-white mb-2">Registration Form</legend>
+                          {EVENT_REGISTRATION_FORMS.map((option) => (
+                            <div key={option.value} className="flex items-center gap-2">
+                              <input
+                                type="radio"
+                                id={`registration-form-${option.value}-${event.id}`}
+                                name={`registration-form-${event.id}`}
+                                value={option.value}
+                                checked={(event.registration.formType || DEFAULT_EVENT_REGISTRATION_FORM) === option.value}
+                                onChange={() => handleUpdate(event.id, {
+                                  registration: { ...event.registration, formType: option.value }
+                                })}
+                                className="cursor-pointer accent-[#FDB813]"
+                                disabled={!isEditing}
+                              />
+                              <label
+                                className="text-sm text-white cursor-pointer"
+                                htmlFor={`registration-form-${option.value}-${event.id}`}
+                              >
+                                {option.label}
+                              </label>
+                            </div>
+                          ))}
+                        </fieldset>
+                      )}
 
                       <div className="flex items-center gap-2 mb-3">
                         <input
@@ -1060,8 +1098,11 @@ export function EventsManager() {
                           })}
                           className="cursor-pointer"
                           disabled={!isEditing}
-                         id={`enable-registration-${event.id}`} />
-                        <span className="text-sm text-white">Enable 24 Hours Worship Form (only for 24 Hours Worship Event)</span>
+                          id={`enable-24hr-worship-${event.id}`}
+                        />
+                        <label className="text-sm text-white cursor-pointer" htmlFor={`enable-24hr-worship-${event.id}`}>
+                          Enable 24 Hours Worship Form (only for 24 Hours Worship Event)
+                        </label>
                       </div>
 
                       {event.registration.enabled && (
