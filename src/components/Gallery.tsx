@@ -34,8 +34,19 @@ const TAB_CONFIG = [
   { key: "hallel-conferences" },
   { key: "lcm-events" },
   { key: "anniversary" },
-  { key: "kids-training" }
+  { key: "kids-training" },
+  { key: "house-of-hallel" }
 ] as const;
+
+/** How many items each tab shows before "Load More" */
+const DEFAULT_VISIBLE_COUNT = 8;
+
+/**
+ * Seeds the per-tab visible counts from TAB_CONFIG, so adding a gallery
+ * category doesn't also require updating two parallel lists of keys.
+ */
+const initialVisibleCounts = (): Record<string, number> =>
+  Object.fromEntries(TAB_CONFIG.map((tab) => [tab.key, DEFAULT_VISIBLE_COUNT]));
 
 // Pure helper, kept at module scope so hooks can use it without a dependency
 function getVideoIdFromUrl(url: string): string {
@@ -143,14 +154,8 @@ export function Gallery() {
   const [galleryImages, setGalleryImages] = useState<Record<string, GalleryImage[]>>({});
   const [galleryVideos, setGalleryVideos] = useState<Record<string, Video[]>>({});
   const videoSectionRef = useRef<HTMLDivElement>(null);
-  const [visibleCounts, setVisibleCounts] = useState<Record<string, number>>({
-    "guinness-events": 8, "asia-records": 8, "ingenious-record": 8, "international-star-records": 8,
-    "hallel-conferences": 8, "lcm-events": 8, anniversary: 8, "kids-training": 8,
-  });
-  const [visibleVideoCounts, setVisibleVideoCounts] = useState<Record<string, number>>({
-    "guinness-events": 8, "asia-records": 8, "ingenious-record": 8, "international-star-records": 8,
-    "hallel-conferences": 8, "lcm-events": 8, anniversary: 8, "kids-training": 8,
-  });
+  const [visibleCounts, setVisibleCounts] = useState<Record<string, number>>(initialVisibleCounts);
+  const [visibleVideoCounts, setVisibleVideoCounts] = useState<Record<string, number>>(initialVisibleCounts);
 
   useEffect(() => {
     if (activeView === 'videos') {

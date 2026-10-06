@@ -37,6 +37,10 @@ export default {
     "kids-training": {
       label: "పిల్లల శిక్షణ",
       title: "పిల్లల వేసవి శిక్షణ"
+    },
+    "house-of-hallel": {
+      label: "House of HALLEL",
+      title: "House of HALLEL"
     }
   },
   loadMore: "మరిన్ని లోడ్ చేయండి...",

@@ -13,7 +13,15 @@ function parseEnvList(raw?: string) {
 
 async function getTransporter() {
   if (_transporter) return _transporter;
-  const nodemailer = await import('nodemailer');
+  // nodemailer 10 ships both an ESM and a CJS build. Depending on which one the
+  // runtime resolves, `createTransport` sits either on the module namespace or
+  // under `default`, so pick whichever actually carries it.
+  const nodemailerModule: any = await import('nodemailer');
+  const nodemailer = nodemailerModule?.createTransport ? nodemailerModule : nodemailerModule?.default;
+  if (!nodemailer?.createTransport) {
+    logger.error('[smtpMailer] Could not resolve nodemailer.createTransport from the imported module');
+    return null;
+  }
   const smtpHost = process.env.SMTP_HOST || 'smtp.gmail.com';
   const smtpPort = Number(process.env.SMTP_PORT || 465);
   const smtpSecure = (process.env.SMTP_SECURE || 'true') === 'true';

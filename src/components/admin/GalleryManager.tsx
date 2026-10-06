@@ -30,7 +30,8 @@ const CATEGORIES = [
   'guinness-events',
   'kids-training',
   'lcm-events',
-  'hallel-conferences'
+  'hallel-conferences',
+  'house-of-hallel'
 ];
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -41,7 +42,8 @@ const CATEGORY_LABELS: Record<string, string> = {
   'guinness-events': 'Guinness World Record',
   'kids-training': 'Kids Summer Camp',
   'lcm-events': 'London College of Music (LCM)',
-  'hallel-conferences': 'Hallel Conferences'
+  'hallel-conferences': 'Hallel Conferences',
+  'house-of-hallel': 'House of HALLEL'
 };
 
 function formatDateToDisplay(isoDate: string): string {
@@ -191,7 +193,6 @@ export function GalleryManager() {
   const [filteredItems, setFilteredItems] = useState<GalleryItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [activeCategory, setActiveCategory] = useState('asia-records');
-  const [_categoryCounts, setCategoryCounts] = useState<Record<string, number>>({});
   
   // Memoize filtered items by type for performance
   const imageItems = useMemo(() => filteredItems.filter(item => item.media_type === 'image'), [filteredItems]);
@@ -279,26 +280,6 @@ export function GalleryManager() {
     type: 'warning'
   });
 
-  const fetchCategoryCounts = useCallback(async () => {
-    try {
-      const counts: Record<string, number> = {};
-      await Promise.all(
-        CATEGORIES.map(async (category) => {
-          const response = await fetch(`/api/admin/gallery?category=${category}`, {
-            headers: getAuthHeaders()
-          });
-          const result = await response.json();
-          if (result.success) {
-            counts[category] = result.data?.length || 0;
-          }
-        })
-      );
-      setCategoryCounts(counts);
-    } catch (error) {
-      console.error('Error fetching category counts:', error);
-    }
-  }, []);
-
   // Takes the category explicitly so the callback stays stable across renders
   const fetchGalleryItems = useCallback(async (category: string) => {
     try {
@@ -317,11 +298,6 @@ export function GalleryManager() {
       toast.error('Error fetching gallery items');
     }
   }, []);
-
-  // Category counts are independent of the active category, so they load once.
-  useEffect(() => {
-    fetchCategoryCounts();
-  }, [fetchCategoryCounts]);
 
   // Runs on mount and on every category change — this is the only items fetch.
   useEffect(() => {
@@ -406,11 +382,11 @@ export function GalleryManager() {
           setMediaFiles([]);
           const fileInput = document.getElementById('mediaFiles') as HTMLInputElement;
           if (fileInput) fileInput.value = '';
-          await Promise.all([fetchGalleryItems(activeCategory), fetchCategoryCounts()]);
+          await fetchGalleryItems(activeCategory);
         } else {
           toast.error(errorMessage || `Uploaded ${uploadedCount} of ${totalFiles} files before error`);
           if (uploadedCount > 0) {
-            await Promise.all([fetchGalleryItems(activeCategory), fetchCategoryCounts()]);
+            await fetchGalleryItems(activeCategory);
           }
         }
       } else {
@@ -444,7 +420,7 @@ export function GalleryManager() {
             setVideoEntries([{ url: '' }]);
             setVideoErrors({});
           }
-          await Promise.all([fetchGalleryItems(activeCategory), fetchCategoryCounts()]);
+          await fetchGalleryItems(activeCategory);
         } else {
           if (result.errors && Array.isArray(result.errors) && result.errors.length > 0) {
             const map: Record<number,string> = {};
@@ -481,7 +457,7 @@ export function GalleryManager() {
           if (result.success) {
             toast.success('Item deleted successfully');
             setSelectedIds(new Set());
-            await Promise.all([fetchGalleryItems(activeCategory), fetchCategoryCounts()]);
+            await fetchGalleryItems(activeCategory);
           } else {
             toast.error(result.error || 'Failed to delete item');
           }
@@ -517,7 +493,7 @@ export function GalleryManager() {
           if (result.success) {
             toast.success(result.message || 'Items deleted successfully');
             setSelectedIds(new Set());
-            await Promise.all([fetchGalleryItems(activeCategory), fetchCategoryCounts()]);
+            await fetchGalleryItems(activeCategory);
           } else {
             toast.error(result.error || 'Failed to delete items');
           }
@@ -614,7 +590,7 @@ export function GalleryManager() {
               succeeded.forEach(id => newSelection.delete(id));
               return newSelection;
             });
-            await Promise.all([fetchGalleryItems(activeCategory), fetchCategoryCounts()]);
+            await fetchGalleryItems(activeCategory);
           } else {
             toast.error('Failed to delete images');
           }
@@ -626,7 +602,7 @@ export function GalleryManager() {
         }
       }
     });
-  }, [selectedImageIds, activeCategory, fetchGalleryItems, fetchCategoryCounts]);
+  }, [selectedImageIds, activeCategory, fetchGalleryItems]);
 
   const handleBulkDeleteVideos = useCallback(() => {
     if (selectedVideoIds.length === 0) {
@@ -672,7 +648,7 @@ export function GalleryManager() {
               succeeded.forEach(id => newSelection.delete(id));
               return newSelection;
             });
-            await Promise.all([fetchGalleryItems(activeCategory), fetchCategoryCounts()]);
+            await fetchGalleryItems(activeCategory);
           } else {
             toast.error('Failed to delete videos');
           }
@@ -684,7 +660,7 @@ export function GalleryManager() {
         }
       }
     });
-  }, [selectedVideoIds, activeCategory, fetchGalleryItems, fetchCategoryCounts]);
+  }, [selectedVideoIds, activeCategory, fetchGalleryItems]);
 
   if (isLoading) {
     return (
@@ -748,7 +724,7 @@ export function GalleryManager() {
                 onChange={(e) => setUploadCategory(e.target.value)}
                 className="w-full bg-[#2E2E2E] text-white border border-[#3a3a3a] rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-[#FDB813]"
               >
-                {CATEGORIES.filter((c) => c !== 'all').map((cat) => (
+                {CATEGORIES.map((cat) => (
                   <option key={cat} value={cat}>
                     {CATEGORY_LABELS[cat]}
                   </option>

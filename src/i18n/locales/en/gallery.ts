@@ -37,6 +37,10 @@ export default {
     "kids-training": {
       label: "Kids Summer Camp",
       title: "Kids Summer Camp"
+    },
+    "house-of-hallel": {
+      label: "House of HALLEL",
+      title: "House of HALLEL"
     }
   },
   loadMore: "Load More...",
