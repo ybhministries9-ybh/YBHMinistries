@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getActiveHeroImages } from '@/lib/db';
 import { parseKeyFromUrl, getPresignedGetUrl, PRIVATE_BUCKET } from '@/lib/r2';
+import { NO_STORE_HEADERS, PUBLIC_CACHE_HEADERS, SIGNED_URL_TTL_SECONDS } from '@/lib/httpCache';
 
 /**
  * GET /api/home/hero-images
@@ -20,7 +21,7 @@ export async function GET(_request: NextRequest) {
         if (parsed && parsed.key) {
           try {
             const bucket = parsed.bucket || PRIVATE_BUCKET;
-            const signedUrl = await getPresignedGetUrl(parsed.key, 3600, bucket || undefined);
+            const signedUrl = await getPresignedGetUrl(parsed.key, SIGNED_URL_TTL_SECONDS, bucket || undefined);
             out.signedUrl = signedUrl;
           } catch (err) {
             console.error('Failed to generate presigned URL for', parsed, err);
@@ -33,7 +34,7 @@ export async function GET(_request: NextRequest) {
             const p = parseKeyFromUrl(thumbUrl);
             const bucket = p.bucket || PRIVATE_BUCKET;
             if (p && p.key) {
-              out.signedThumbUrl = await getPresignedGetUrl(p.key, 3600, bucket || undefined);
+              out.signedThumbUrl = await getPresignedGetUrl(p.key, SIGNED_URL_TTL_SECONDS, bucket || undefined);
             }
           } catch (err) {
             console.error('Failed to generate presigned thumbnail URL', err);
@@ -46,7 +47,7 @@ export async function GET(_request: NextRequest) {
             const pm = parseKeyFromUrl(mediumUrl);
             const bucket = pm.bucket || PRIVATE_BUCKET;
             if (pm && pm.key) {
-              out.signedMediumUrl = await getPresignedGetUrl(pm.key, 3600, bucket || undefined);
+              out.signedMediumUrl = await getPresignedGetUrl(pm.key, SIGNED_URL_TTL_SECONDS, bucket || undefined);
             }
           } catch (err) {
             console.error('Failed to generate presigned medium URL', err);
@@ -58,7 +59,7 @@ export async function GET(_request: NextRequest) {
             const pm = parseKeyFromUrl(mobile_url);
             if (pm && pm.key) {
               const bucket = pm.bucket || PRIVATE_BUCKET;
-              out.signedMobileUrl = await getPresignedGetUrl(pm.key, 3600, bucket || undefined);
+              out.signedMobileUrl = await getPresignedGetUrl(pm.key, SIGNED_URL_TTL_SECONDS, bucket || undefined);
             }
           } catch (err) {
             console.error('Failed to generate presigned mobile URL', err);
@@ -71,7 +72,7 @@ export async function GET(_request: NextRequest) {
             const pmt = parseKeyFromUrl(mobileThumb);
             const bucket = pmt.bucket || PRIVATE_BUCKET;
             if (pmt && pmt.key) {
-              out.signedMobileThumbUrl = await getPresignedGetUrl(pmt.key, 3600, bucket || undefined);
+              out.signedMobileThumbUrl = await getPresignedGetUrl(pmt.key, SIGNED_URL_TTL_SECONDS, bucket || undefined);
             }
           } catch (err) {
             console.error('Failed to generate presigned mobile thumbnail URL', err);
@@ -84,7 +85,7 @@ export async function GET(_request: NextRequest) {
             const pmm = parseKeyFromUrl(mobileMedium);
             const bucket = pmm.bucket || PRIVATE_BUCKET;
             if (pmm && pmm.key) {
-              out.signedMobileMediumUrl = await getPresignedGetUrl(pmm.key, 3600, bucket || undefined);
+              out.signedMobileMediumUrl = await getPresignedGetUrl(pmm.key, SIGNED_URL_TTL_SECONDS, bucket || undefined);
             }
           } catch (err) {
             console.error('Failed to generate presigned mobile medium URL', err);
@@ -95,11 +96,10 @@ export async function GET(_request: NextRequest) {
       })
     );
 
-    return NextResponse.json({
-      success: true,
-      data: enhanced,
-      count: enhanced.length
-    });
+    return NextResponse.json(
+      { success: true, data: enhanced, count: enhanced.length },
+      { headers: PUBLIC_CACHE_HEADERS }
+    );
   } catch (error) {
     console.error('Error in GET /api/home/hero-images:', error);
     
@@ -130,16 +130,20 @@ export async function GET(_request: NextRequest) {
       "https://n3elvywvxxnbjwip.public.blob.vercel-storage.com/Home/hero/16x9/9.jpg"
     ];
     
-    return NextResponse.json({
-      success: true,
-      data: fallbackImages.map((url, index) => ({
-        id: index + 1,
-        image_url: url,
-        display_order: index + 1,
-        is_active: true
-      })),
-      count: fallbackImages.length,
-      fallback: true
-    });
+    // Never cache the fallback, so real images return as soon as the database does.
+    return NextResponse.json(
+      {
+        success: true,
+        data: fallbackImages.map((url, index) => ({
+          id: index + 1,
+          image_url: url,
+          display_order: index + 1,
+          is_active: true
+        })),
+        count: fallbackImages.length,
+        fallback: true
+      },
+      { headers: NO_STORE_HEADERS }
+    );
   }
 }

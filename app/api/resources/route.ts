@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { sql } from '@vercel/postgres';
 
+// Rendered per request; CDN caching comes from the Cache-Control header set on
+// the response below. (A `revalidate` export here would be ignored, because
+// force-dynamic overrides it.)
 export const dynamic = 'force-dynamic';
-export const revalidate = 60; // Cache for 60 seconds
 
 // GET: Fetch all published resources
 export async function GET(request: NextRequest) {

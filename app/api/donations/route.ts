@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { sql } from '@vercel/postgres';
+import { PUBLIC_CACHE_HEADERS, SIGNED_URL_TTL_SECONDS } from '@/lib/httpCache';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,7 +14,7 @@ async function presignQrUrls(upiRows: any[]): Promise<any[]> {
         try {
           const parsed = parseKeyFromUrl(row.qr_image_url);
           if (parsed?.key) {
-            const presignedUrl = await getPresignedGetUrl(parsed.key, 3600, parsed.bucket || undefined);
+            const presignedUrl = await getPresignedGetUrl(parsed.key, SIGNED_URL_TTL_SECONDS, parsed.bucket || undefined);
             return { ...row, qr_image_url: presignedUrl };
           }
         } catch (e) {
@@ -55,8 +56,9 @@ export async function GET(request: NextRequest) {
         break;
     }
     
-    // Cache for 10 minutes on CDN, allow stale-while-revalidate for 1 hour
-    response.headers.set('Cache-Control', 'public, s-maxage=600, stale-while-revalidate=3600');
+    // Shared CDN cache policy. Its total window stays under the signed QR-image
+    // URLs' lifetime; the previous 10 min + 1 h window could serve expired links.
+    response.headers.set('Cache-Control', PUBLIC_CACHE_HEADERS['Cache-Control']);
     
     return response;
   } catch (error) {

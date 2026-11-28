@@ -34,8 +34,10 @@ export async function GET(req: Request, context: any) {
     const url = `https://www.googleapis.com/youtube/v3/videos?part=snippet,contentDetails&id=${encodeURIComponent(id)}&key=${encodeURIComponent(key)}`;
     const res = await fetch(url);
     if (!res.ok) {
-      const text = await res.text();
-      return NextResponse.json({ error: 'YouTube API error', details: text }, { status: res.status });
+      // YouTube's error body can include Google Cloud project and quota details,
+      // so it is logged server-side only. (The URL is not logged: it carries the API key.)
+      console.error('YouTube API error', res.status, await res.text());
+      return NextResponse.json({ error: 'YouTube API error' }, { status: res.status });
     }
     const json = await res.json();
     const item = json.items?.[0] || null;
@@ -49,6 +51,8 @@ export async function GET(req: Request, context: any) {
     cache.set(id, { value, expires: now + 1000 * 60 * 60 * 24 });
     return NextResponse.json(value);
   } catch (err) {
-    return NextResponse.json({ error: 'Unexpected error', details: String(err) }, { status: 500 });
+    // Full detail goes to the server log only; visitors get a generic message.
+    console.error('Unexpected error fetching YouTube metadata:', err);
+    return NextResponse.json({ error: 'Unexpected error' }, { status: 500 });
   }
 }

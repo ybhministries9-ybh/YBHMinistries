@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getActiveHomeVideo } from '@/lib/db';
 import { parseKeyFromUrl, getPresignedGetUrl, headObject} from '@/lib/r2';
+import { PUBLIC_CACHE_HEADERS, SIGNED_URL_TTL_SECONDS } from '@/lib/httpCache';
 
 /**
  * GET /api/home/video
@@ -27,7 +28,7 @@ export async function GET(_request: NextRequest) {
         try {
           const head = await headObject(parsed.key, parsed.bucket || undefined);
           if (!head) return null;
-          const url = await getPresignedGetUrl(parsed.key, 3600, parsed.bucket || undefined);
+          const url = await getPresignedGetUrl(parsed.key, SIGNED_URL_TTL_SECONDS, parsed.bucket || undefined);
           return url;
         } catch (e) {
           console.warn('presign failed for', val, e);
@@ -43,15 +44,9 @@ export async function GET(_request: NextRequest) {
     const accessibleThumb = await toAccessible(video.thumbnail_image_url as string | null);
     if (accessibleThumb) video.thumbnail_image_url = accessibleThumb as any;
 
-    // Cache public response for a short while to improve page load and SEO (stale-while-revalidate)
-    return NextResponse.json(
-      { success: true, data: video },
-      {
-        headers: {
-          'Cache-Control': 'public, max-age=300, s-maxage=600, stale-while-revalidate=86400'
-        }
-      }
-    );
+    // Shared CDN cache policy. The previous 24-hour stale window could serve a
+    // video link that had expired many hours earlier.
+    return NextResponse.json({ success: true, data: video }, { headers: PUBLIC_CACHE_HEADERS });
   } catch (error) {
     console.error('Error in GET /api/home/video:', error);
     

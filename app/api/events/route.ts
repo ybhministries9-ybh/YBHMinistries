@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { sql } from '@vercel/postgres';
 import { parseKeyFromUrl, getPresignedGetUrl } from '@/lib/r2';
 import { toEventRegistrationFormType } from '@/lib/eventRegistrationForms';
+import { NO_STORE_HEADERS, PUBLIC_CACHE_HEADERS, SIGNED_URL_TTL_SECONDS } from '@/lib/httpCache';
 
 /**
  * GET /api/events
@@ -73,7 +74,7 @@ export async function GET(_request: NextRequest) {
           const parsed = parseKeyFromUrl(ev.imageUrl);
           if (parsed && parsed.key) {
             try {
-              const presigned = await getPresignedGetUrl(parsed.key, 3600, parsed.bucket || undefined);
+              const presigned = await getPresignedGetUrl(parsed.key, SIGNED_URL_TTL_SECONDS, parsed.bucket || undefined);
               ev.imageUrl = presigned;
             } catch (e) {
               // leave original imageUrl if presign fails
@@ -86,21 +87,18 @@ export async function GET(_request: NextRequest) {
       }
     }
 
-    return NextResponse.json({
-      success: true,
-      data: events,
-      count: events.length
-    });
+    return NextResponse.json(
+      { success: true, data: events, count: events.length },
+      { headers: PUBLIC_CACHE_HEADERS }
+    );
 
   } catch (error) {
+    // Full detail goes to the server log only; visitors get a generic message so
+    // internal database errors are never exposed publicly.
     console.error('Error fetching events:', error);
     return NextResponse.json(
-      { 
-        success: false, 
-        error: 'Failed to fetch events',
-        message: error instanceof Error ? error.message : 'Unknown error'
-      },
-      { status: 500 }
+      { success: false, error: 'Failed to fetch events' },
+      { status: 500, headers: NO_STORE_HEADERS }
     );
   }
 }

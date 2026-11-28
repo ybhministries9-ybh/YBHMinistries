@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getGalleryItemsByCategory, getAllGalleryItems } from '@/lib/db';
+import { NO_STORE_HEADERS, PUBLIC_CACHE_HEADERS, SIGNED_URL_TTL_SECONDS } from '@/lib/httpCache';
 
 /**
  * GET /api/gallery
@@ -35,26 +36,26 @@ export async function GET(request: NextRequest) {
         try {
             if (out.thumbnail_url && out.thumbnail_url.startsWith('r2://')) {
             const parsed = parseKeyFromUrl(out.thumbnail_url);
-            if (parsed?.key) out.thumbnail_url = await getPresignedGetUrl(parsed.key, 3600, parsed.bucket || undefined);
+            if (parsed?.key) out.thumbnail_url = await getPresignedGetUrl(parsed.key, SIGNED_URL_TTL_SECONDS, parsed.bucket || undefined);
           } else if (out.thumbnail_url && (out.thumbnail_url.includes('.r2.cloudflarestorage.com') || out.thumbnail_url.includes('.r2.dev'))) {
             const parsed = parseKeyFromUrl(out.thumbnail_url);
-            if (parsed?.key) out.thumbnail_url = await getPresignedGetUrl(parsed.key, 3600, parsed.bucket || undefined);
+            if (parsed?.key) out.thumbnail_url = await getPresignedGetUrl(parsed.key, SIGNED_URL_TTL_SECONDS, parsed.bucket || undefined);
           }
 
           if (out.medium_url && out.medium_url.startsWith('r2://')) {
             const parsed2 = parseKeyFromUrl(out.medium_url);
-            if (parsed2?.key) out.medium_url = await getPresignedGetUrl(parsed2.key, 3600, parsed2.bucket || undefined);
+            if (parsed2?.key) out.medium_url = await getPresignedGetUrl(parsed2.key, SIGNED_URL_TTL_SECONDS, parsed2.bucket || undefined);
           } else if (out.medium_url && (out.medium_url.includes('.r2.cloudflarestorage.com') || out.medium_url.includes('.r2.dev'))) {
             const parsed2 = parseKeyFromUrl(out.medium_url);
-            if (parsed2?.key) out.medium_url = await getPresignedGetUrl(parsed2.key, 3600, parsed2.bucket || undefined);
+            if (parsed2?.key) out.medium_url = await getPresignedGetUrl(parsed2.key, SIGNED_URL_TTL_SECONDS, parsed2.bucket || undefined);
           }
 
           if (out.url && out.url.startsWith('r2://')) {
             const parsed3 = parseKeyFromUrl(out.url);
-            if (parsed3?.key) out.url = await getPresignedGetUrl(parsed3.key, 3600, parsed3.bucket || undefined);
+            if (parsed3?.key) out.url = await getPresignedGetUrl(parsed3.key, SIGNED_URL_TTL_SECONDS, parsed3.bucket || undefined);
           } else if (out.url && (out.url.includes('.r2.cloudflarestorage.com') || out.url.includes('.r2.dev'))) {
             const parsed3 = parseKeyFromUrl(out.url);
-            if (parsed3?.key) out.url = await getPresignedGetUrl(parsed3.key, 3600, parsed3.bucket || undefined);
+            if (parsed3?.key) out.url = await getPresignedGetUrl(parsed3.key, SIGNED_URL_TTL_SECONDS, parsed3.bucket || undefined);
           }
         } catch {
           // ignore presign failures and return raw URL
@@ -85,25 +86,27 @@ export async function GET(request: NextRequest) {
       count: items.length,
     });
     
-    // Cache on CDN for 15 minutes and allow stale-while-revalidate for 1 hour
-    response.headers.set('Cache-Control', 'public, s-maxage=900, stale-while-revalidate=3600');
+    // Shared CDN cache policy. Its total window stays under the signed URLs'
+    // lifetime; the previous 15 min + 1 h window could serve expired image links.
+    response.headers.set('Cache-Control', PUBLIC_CACHE_HEADERS['Cache-Control']);
     
     return response;
   } catch (error: any) {
+    // Full detail goes to the server log only; visitors get a generic message so
+    // internal database errors are never exposed publicly.
     console.error('Error fetching gallery items:', error);
-    const errorMessage = error?.message || 'Failed to fetch gallery items';
-    
+
     return NextResponse.json(
-      { 
-        success: false, 
-        error: errorMessage,
+      {
+        success: false,
+        error: 'Failed to fetch gallery items',
         // Return empty arrays as fallback
         data: {
           images: [],
           videos: [],
         }
       },
-      { status: 500 }
+      { status: 500, headers: NO_STORE_HEADERS }
     );
   }
 }

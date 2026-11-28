@@ -5,6 +5,7 @@ import { parseKeyFromUrl, getPresignedGetUrl, headObject, getPublicUrl } from '@
 import { sanitizeInput, requireJson, checkBodySize, rateLimit, verifyRecaptcha, isHoneypotFilled } from '@/lib/security';
 import { logger } from '@/lib/logger';
 import { storySchema } from '@/lib/schemas';
+import { NO_STORE_HEADERS, PUBLIC_CACHE_HEADERS, SIGNED_URL_TTL_SECONDS } from '@/lib/httpCache';
 
 // Force Node.js runtime - nodemailer requires Node.js APIs (TCP sockets) not available in Edge runtime
 export const runtime = 'nodejs';
@@ -23,7 +24,7 @@ export async function GET() {
       try {
         const head = await headObject(parsed.key, parsed.bucket || undefined);
         if (!head) return { ...s };
-        const url = await getPresignedGetUrl(parsed.key, 3600, parsed.bucket || undefined);
+        const url = await getPresignedGetUrl(parsed.key, SIGNED_URL_TTL_SECONDS, parsed.bucket || undefined);
         return { ...s, thumbnail_url: url };
       } catch {
         try {
@@ -35,10 +36,10 @@ export async function GET() {
     }));
     // Remove contact fields (email, phone) from public response to avoid exposing private data
     const publicResponse = enhanced.map(({ email: _email, phone: _phone, ...rest }: any) => rest);
-    return NextResponse.json({ success: true, data: publicResponse });
+    return NextResponse.json({ success: true, data: publicResponse }, { headers: PUBLIC_CACHE_HEADERS });
   } catch (err) {
     logger.error('GET /api/stories error', { error: String(err) });
-    return NextResponse.json({ success: false, error: 'Failed to fetch stories' }, { status: 500 });
+    return NextResponse.json({ success: false, error: 'Failed to fetch stories' }, { status: 500, headers: NO_STORE_HEADERS });
   }
 }
 
