@@ -5,8 +5,6 @@ import { OrganizationStructuredData, WebsiteStructuredData } from '@/components/
 import '../src/index.css';
 import './globals.css';
 import AnalyticsClient from './AnalyticsClient';
-import { sql } from '@vercel/postgres';
-import fs from 'fs/promises';
 
 // Load Inter via Google Fonts link to avoid runtime internal Turbopack font imports
 
@@ -90,30 +88,6 @@ export const metadata: Metadata = {
 };
 
 export const dynamic = 'force-dynamic';
-
-async function readFlagFromFile() {
-  try {
-    const raw = await fs.readFile(process.cwd() + '/data/maintenance.json', 'utf8');
-    return JSON.parse(raw);
-  } catch {
-    return { enabled: false };
-  }
-}
-
-async function _isMaintenanceEnabled(): Promise<boolean> {
-  try {
-    const r = await sql`SELECT bool_value FROM site_settings WHERE key = 'maintenance' LIMIT 1`;
-    if (r && r.rows && r.rows.length) {
-      const v = r.rows[0].bool_value;
-      return v === true || v === 't' || v === 'true' || v === 1 || v === '1';
-    }
-  } catch {
-    // ignore and fall back to file
-  }
-  const file = await readFlagFromFile();
-  const fv = file && file.enabled;
-  return fv === true || fv === 't' || fv === 'true' || fv === 1 || fv === '1';
-}
 
 export default function RootLayout({
   children,

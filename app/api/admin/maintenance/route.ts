@@ -1,24 +1,18 @@
 import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
+import { revalidateTag } from 'next/cache'
 import { sql } from '@vercel/postgres'
-import { resolveSessionAndActorFromAuthHeader, readOnlyResponse } from '@/lib/sessions'
-
-// Try to use the Postgres table `site_settings` if available. If the
-// database is unavailable or the table doesn't exist yet, fall back to
-// an in-repo JSON file (keeps previous behavior).
 import fs from 'fs/promises'
 import path from 'path'
+import { resolveSessionAndActorFromAuthHeader, readOnlyResponse } from '@/lib/sessions'
+import { getMaintenanceFlag, MAINTENANCE_CACHE_TAG } from '../../../lib/maintenance'
+
+// The maintenance flag lives in Postgres (`site_settings`), with an in-repo
+// JSON file as a local fallback for when there is no database row. Reads go
+// through the shared cached reader in app/lib/maintenance.ts, so the middleware
+// polling this endpoint does not query the database on every page view.
 
 const FILE_PATH = path.join(process.cwd(), 'data', 'maintenance.json')
-
-async function readFlagFromFile() {
-  try {
-    const raw = await fs.readFile(FILE_PATH, 'utf8')
-    return JSON.parse(raw)
-  } catch {
-    return { enabled: false, message: '' }
-  }
-}
 
 async function writeFlagToFile(data: { enabled: boolean; message?: string }) {
   try {
@@ -30,21 +24,13 @@ async function writeFlagToFile(data: { enabled: boolean; message?: string }) {
   }
 }
 
-export async function GET(_: NextRequest) {
-  try {
-    const r = await sql`SELECT bool_value, message, created_by, created_at, updated_by, updated_at FROM site_settings WHERE key = 'maintenance'`
-    if (r && r.rows && r.rows.length) {
-      const row = r.rows[0]
-      // Postgres boolean may be returned as true/false or 't'/'f' strings depending on driver.
-      const enabled = row.bool_value === true || row.bool_value === 't' || row.bool_value === 'true'
-      return NextResponse.json({ enabled, message: row.message || '', created_by: row.created_by, created_at: row.created_at, updated_by: row.updated_by, updated_at: row.updated_at })
-    }
-  } catch {
-    // ignore and fallback to file
-  }
+/** Drop the cached flag so a toggle applies on the very next request. */
+function invalidateMaintenanceCache() {
+  revalidateTag(MAINTENANCE_CACHE_TAG, { expire: 0 })
+}
 
-  const flag = await readFlagFromFile()
-  return NextResponse.json(flag)
+export async function GET(_: NextRequest) {
+  return NextResponse.json(await getMaintenanceFlag())
 }
 
 export async function POST(req: NextRequest) {
@@ -76,11 +62,13 @@ export async function POST(req: NextRequest) {
             updated_by = COALESCE(EXCLUDED.updated_by, site_settings.updated_by),
             updated_at = now();
       `
+      invalidateMaintenanceCache()
       return NextResponse.json({ success: true })
     } catch {
       // If DB fails (table missing or no DB), fall back to file
       const ok = await writeFlagToFile({ enabled: body.enabled, message: body.message || '' })
       if (!ok) return NextResponse.json({ error: 'failed to write flag' }, { status: 500 })
+      invalidateMaintenanceCache()
       return NextResponse.json({ success: true, fallback: true })
     }
   } catch {
