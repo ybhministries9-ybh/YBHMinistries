@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useRef, useEffect, useMemo } from "react";
-import { ShoppingCart, Plus, MessageCircle, ArrowUpRight, Minus, X, Calendar, Phone } from "lucide-react";
+import { useState, useRef, useEffect, useMemo, useCallback } from "react";
+import { ShoppingCart, Plus, MessageCircle, ArrowUpRight, Minus, X, Calendar, Phone, BookOpen, Music, Mic, CloudOff } from "lucide-react";
 import { ImageWithFallback } from './figma/ImageWithFallback';
 import { useTranslation } from 'react-i18next';
 import logger from '../lib/logger';
+import { ResourceNotice } from './ResourceNotice';
 
 // Utility function to extract YouTube thumbnail from video URL
 function getYouTubeThumbnail(url: string, quality: 'maxres' | 'sd' | 'hq' = 'sd'): string {
@@ -35,6 +36,75 @@ function getYouTubeThumbnail(url: string, quality: 'maxres' | 'sd' | 'hq' = 'sd'
   };
   
   return `https://img.youtube.com/vi/${videoId}/${qualityMap[quality]}.jpg`;
+}
+
+type ResourceType = 'books' | 'worship' | 'sermons';
+
+const RESOURCE_TYPES: ResourceType[] = ['books', 'worship', 'sermons'];
+
+// Pick the first available date-like / duration-like field
+function pickDate(...vals: any[]) {
+  for (const v of vals) {
+    if (v === 0) return v;
+    if (v) return v;
+  }
+  return null;
+}
+
+// Explicit display_order first, then newest date first
+function byDisplayOrderThenDate(a: any, b: any) {
+  const aHas = typeof a.display_order === 'number' && !isNaN(a.display_order);
+  const bHas = typeof b.display_order === 'number' && !isNaN(b.display_order);
+  if (aHas && bHas) return a.display_order - b.display_order;
+  if (aHas) return -1;
+  if (bHas) return 1;
+  const aTime = a.date ? new Date(a.date).getTime() : 0;
+  const bTime = b.date ? new Date(b.date).getTime() : 0;
+  return bTime - aTime;
+}
+
+const toDisplayOrder = (v: any) =>
+  typeof v !== 'undefined' && v !== null ? Number(v) : null;
+
+// Map API rows into the shape each tab renders
+function transformResources(type: ResourceType, rows: any[]) {
+  if (type === 'books') {
+    return rows.map((book: any) => ({
+      id: book.id,
+      title: book.title,
+      author: book.author,
+      price: book.price,
+      pages: book.pages,
+      language: book.language,
+      coverImage: book.cover_image,
+      additionalImages: book.additional_images || [],
+      description: book.description,
+      fullDescription: book.full_description || book.description || '',
+      publishDate: book.publish_date
+    }));
+  }
+  if (type === 'worship') {
+    return rows.map((video: any) => ({
+      id: video.id,
+      title: video.title || '',
+      artist: video.artist,
+      duration: pickDate(video.duration, video.length, video.duration_seconds, video.duration_str),
+      date: pickDate(video.date_posted, video.release_date, video.published_at, video.created_at, video.date, video.uploaded_at),
+      youtubeUrl: video.youtube_url,
+      description: video.description,
+      display_order: toDisplayOrder(video.display_order)
+    })).sort(byDisplayOrderThenDate);
+  }
+  return rows.map((sermon: any) => ({
+    id: sermon.id,
+    title: sermon.title || sermon.youtube_title || sermon.youtubeTitle || '',
+    duration: pickDate(sermon.duration, sermon.length, sermon.duration_seconds, sermon.duration_str),
+    date: pickDate(sermon.date_posted, sermon.sermon_date, sermon.date, sermon.published_at, sermon.created_at),
+    thumbnailUrl: sermon.thumbnail_url,
+    youtubeUrl: sermon.youtube_url,
+    description: sermon.description,
+    display_order: toDisplayOrder(sermon.display_order)
+  })).sort(byDisplayOrderThenDate);
 }
 
 export function ResourcesPage() {
@@ -135,119 +205,35 @@ export function ResourcesPage() {
     worship: true,
     sermons: true
   });
+  const [failed, setFailed] = useState({
+    books: false,
+    worship: false,
+    sermons: false
+  });
 
-  // Helper to pick first available date-like field (defined before use)
-  const pickDate = (...vals: any[]) => {
-    for (const v of vals) {
-      if (v === 0) return v;
-      if (v) return v;
+  // Load one resource type. Failures are tracked separately from empty results
+  // so the tab can show a "couldn't load" notice with a retry button.
+  const loadResource = useCallback(async (type: ResourceType) => {
+    setLoading(prev => ({ ...prev, [type]: true }));
+    setFailed(prev => ({ ...prev, [type]: false }));
+    try {
+      const res = await fetch(`/api/resources?type=${type}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      const rows = Array.isArray(data?.data) ? data.data : [];
+      setResources(prev => ({ ...prev, [type]: transformResources(type, rows) }));
+    } catch (error) {
+      logger.error(`Error loading ${type}`, error);
+      setFailed(prev => ({ ...prev, [type]: true }));
+    } finally {
+      setLoading(prev => ({ ...prev, [type]: false }));
     }
-    return null;
-  };
-
-  // Fetch all resources in parallel for faster initial load
-  useEffect(() => {
-    const fetchAllResources = async () => {
-      // Fetch all resource types in parallel
-      const [booksRes, worshipRes, sermonsRes] = await Promise.all([
-        fetch('/api/resources?type=books').catch(() => null),
-        fetch('/api/resources?type=worship').catch(() => null),
-        fetch('/api/resources?type=sermons').catch(() => null)
-      ]);
-
-      // Process books
-      if (booksRes?.ok) {
-        try {
-          const data = await booksRes.json();
-          const transformedBooks = (data.data || []).map((book: any) => ({
-            id: book.id,
-            title: book.title,
-            author: book.author,
-            price: book.price,
-            pages: book.pages,
-            language: book.language,
-            coverImage: book.cover_image,
-            additionalImages: book.additional_images || [],
-            description: book.description,
-            fullDescription: book.full_description || book.description || '',
-            publishDate: book.publish_date
-          }));
-          setResources(prev => ({ ...prev, books: transformedBooks }));
-        } catch (error) {
-          logger.error('Error parsing books', error);
-        }
-      }
-      setLoading(prev => ({ ...prev, books: false }));
-
-      // Process worship videos
-      if (worshipRes?.ok) {
-        try {
-          const data = await worshipRes.json();
-          const transformedWorship = (data.data || []).map((video: any) => ({
-            id: video.id,
-            title: video.title || '',
-            artist: video.artist,
-            duration: pickDate(video.duration, video.length, video.duration_seconds, video.duration_str),
-            date: pickDate(video.date_posted, video.release_date, video.published_at, video.created_at, video.date, video.uploaded_at),
-            youtubeUrl: video.youtube_url,
-            description: video.description,
-            display_order: typeof video.display_order !== 'undefined' && video.display_order !== null ? Number(video.display_order) : null
-          }));
-
-          transformedWorship.sort((a: any, b: any) => {
-            const aHas = typeof a.display_order === 'number' && !isNaN(a.display_order);
-            const bHas = typeof b.display_order === 'number' && !isNaN(b.display_order);
-            if (aHas && bHas) return a.display_order - b.display_order;
-            if (aHas) return -1;
-            if (bHas) return 1;
-            const aTime = a.date ? new Date(a.date).getTime() : 0;
-            const bTime = b.date ? new Date(b.date).getTime() : 0;
-            return bTime - aTime;
-          });
-
-          setResources(prev => ({ ...prev, worship: transformedWorship }));
-        } catch (error) {
-          logger.error('Error parsing worship', error);
-        }
-      }
-      setLoading(prev => ({ ...prev, worship: false }));
-
-      // Process sermons
-      if (sermonsRes?.ok) {
-        try {
-          const data = await sermonsRes.json();
-          const transformedSermons = (data.data || []).map((sermon: any) => ({
-            id: sermon.id,
-            title: sermon.title || sermon.youtube_title || sermon.youtubeTitle || '',
-            duration: pickDate(sermon.duration, sermon.length, sermon.duration_seconds, sermon.duration_str),
-            date: pickDate(sermon.date_posted, sermon.sermon_date, sermon.date, sermon.published_at, sermon.created_at),
-            thumbnailUrl: sermon.thumbnail_url,
-            youtubeUrl: sermon.youtube_url,
-            description: sermon.description,
-            display_order: typeof sermon.display_order !== 'undefined' && sermon.display_order !== null ? Number(sermon.display_order) : null
-          }));
-
-          transformedSermons.sort((a: any, b: any) => {
-            const aHas = typeof a.display_order === 'number' && !isNaN(a.display_order);
-            const bHas = typeof b.display_order === 'number' && !isNaN(b.display_order);
-            if (aHas && bHas) return a.display_order - b.display_order;
-            if (aHas) return -1;
-            if (bHas) return 1;
-            const aTime = a.date ? new Date(a.date).getTime() : 0;
-            const bTime = b.date ? new Date(b.date).getTime() : 0;
-            return bTime - aTime;
-          });
-
-          setResources(prev => ({ ...prev, sermons: transformedSermons }));
-        } catch (error) {
-          logger.error('Error parsing sermons', error);
-        }
-      }
-      setLoading(prev => ({ ...prev, sermons: false }));
-    };
-
-    fetchAllResources();
   }, []);
+
+  // Fetch all resource types in parallel for faster initial load
+  useEffect(() => {
+    RESOURCE_TYPES.forEach(type => loadResource(type));
+  }, [loadResource]);
 
   // Bible Studies section removed — no client fetch required
 
@@ -425,10 +411,19 @@ export function ResourcesPage() {
               <div className="col-span-full text-center py-12">
                 <p className="text-white text-lg">Loading books...</p>
               </div>
+            ) : failed.books ? (
+              <ResourceNotice
+                icon={CloudOff}
+                title="We couldn't load books"
+                message="Something went wrong on our side. Try again in a moment."
+                onRetry={() => loadResource('books')}
+              />
             ) : displayResources.books.length === 0 ? (
-              <div className="col-span-full text-center py-12">
-                <p className="text-white text-lg">No books available yet.</p>
-              </div>
+              <ResourceNotice
+                icon={BookOpen}
+                title="No books yet"
+                message="New books will appear here soon."
+              />
             ) : (
               displayResources.books.map((book, index) => (
               <div key={book.id} className="bg-[#2E2E2E] rounded-lg overflow-hidden shadow-lg hover:scale-102 hover:shadow-2xl transition-all duration-300 ease-in-out flex flex-col">
@@ -716,10 +711,19 @@ export function ResourcesPage() {
               <div className="text-center py-12">
                 <p className="text-white text-lg">Loading worship videos...</p>
               </div>
+            ) : failed.worship ? (
+              <ResourceNotice
+                icon={CloudOff}
+                title="We couldn't load worship songs"
+                message="Something went wrong on our side. Try again in a moment."
+                onRetry={() => loadResource('worship')}
+              />
             ) : displayResources.worship.length === 0 ? (
-              <div className="text-center py-12">
-                <p className="text-white text-lg">No worship videos available yet.</p>
-              </div>
+              <ResourceNotice
+                icon={Music}
+                title="No worship songs yet"
+                message="New worship videos will appear here soon."
+              />
             ) : (
               <>
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -786,10 +790,19 @@ export function ResourcesPage() {
               <div className="text-center py-12">
                 <p className="text-white text-lg">Loading sermons...</p>
               </div>
+            ) : failed.sermons ? (
+              <ResourceNotice
+                icon={CloudOff}
+                title="We couldn't load sermons"
+                message="Something went wrong on our side. Try again in a moment."
+                onRetry={() => loadResource('sermons')}
+              />
             ) : displayResources.sermons.length === 0 ? (
-              <div className="text-center py-12">
-                <p className="text-white text-lg">No sermons available yet.</p>
-              </div>
+              <ResourceNotice
+                icon={Mic}
+                title="No sermons yet"
+                message="New messages will appear here soon."
+              />
             ) : (
               <>
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
