@@ -9,22 +9,28 @@ interface ResourceNoticeProps {
   onRetry?: () => void;
 }
 
+const MUTED_TEXT = "#b5b5b5";
+
 /**
  * Centered notice card for the Resources tabs, used when a tab has no items
  * or when its content could not be loaded.
+ *
+ * Padding, border and muted text colour are inline styles because the site's
+ * precompiled stylesheet has no `py-10`, `border-[#333]` or `text-[#b5b5b5]`.
  */
 export function ResourceNotice({ icon: Icon, title, message, onRetry }: ResourceNoticeProps) {
   return (
     <div className="col-span-full flex justify-center py-12">
       <div
         role={onRetry ? "alert" : "status"}
-        className="w-full max-w-md bg-[#1a1a1a] border border-[#333] rounded-xl px-6 py-10 text-center"
+        className="w-full max-w-md bg-[#1a1a1a] rounded-xl px-6 text-center"
+        style={{ paddingTop: "2.5rem", paddingBottom: "2.5rem", border: "1px solid #333" }}
       >
         <div className="w-14 h-14 rounded-full bg-[#2E2E2E] flex items-center justify-center mx-auto mb-4">
-          <Icon className="w-6 h-6 text-[#b5b5b5]" aria-hidden="true" />
+          <Icon className="w-6 h-6" style={{ color: MUTED_TEXT }} aria-hidden="true" />
         </div>
         <h3 className="text-white text-lg font-medium mb-2">{title}</h3>
-        <p className="text-[#b5b5b5] text-sm leading-relaxed">{message}</p>
+        <p className="text-sm leading-relaxed" style={{ color: MUTED_TEXT }}>{message}</p>
         {onRetry && (
           <button
             type="button"
