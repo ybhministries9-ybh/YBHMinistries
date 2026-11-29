@@ -108,7 +108,17 @@ export default {
     breakthrough: "Breakthrough"
   },
 
-  noStories: "No stories available at this time.",
+  emptyState: {
+    emptyTitle: "No testimonies yet",
+    emptyMessage: "Be the first to share how God has worked in your life. Use the form below.",
+    emptyVideoTitle: "No video testimonies yet",
+    emptyVideoMessage: "Video testimonies will appear here soon.",
+    noMatchTitle: "No testimonies found",
+    noMatchMessage: "Nothing matches your search or category. Try different words or clear the filters.",
+    loadError: "We couldn't load testimonies",
+    loadErrorMessage: "Something went wrong on our side. Try again in a moment.",
+    tryAgain: "Try again"
+  },
   loading: "Loading stories...",
   loadMore: "Load More...",
 

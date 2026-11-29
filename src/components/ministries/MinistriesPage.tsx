@@ -2,7 +2,7 @@
 
 import { useState, useMemo, useCallback, useEffect } from "react";
 import { motion } from "motion/react";
-import { CloudOff, HandHeart } from "lucide-react";
+import { CloudOff, HandHeart, RefreshCw } from "lucide-react";
 import { primaryBackground } from "../../utils/theme";
 import { useTranslation } from 'react-i18next';
 import { HMSPage } from './HMSPage';
@@ -162,8 +162,8 @@ export function MinistriesPage() {
             icon={CloudOff}
             title={t('loadError')}
             message={t('loadErrorMessage')}
-            onRetry={loadMinistries}
-            retryLabel={t('tryAgain')}
+            variant="error"
+            action={{ label: t('tryAgain'), icon: RefreshCw, onClick: loadMinistries }}
           />
         ) : (
           <NoticeCard

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, useMemo, useCallback } from "react";
-import { ShoppingCart, Plus, MessageCircle, ArrowUpRight, Minus, X, Calendar, Phone, BookOpen, Music, Mic, CloudOff } from "lucide-react";
+import { ShoppingCart, Plus, MessageCircle, ArrowUpRight, Minus, X, Calendar, Phone, BookOpen, Music, Mic, CloudOff, RefreshCw } from "lucide-react";
 import { ImageWithFallback } from './figma/ImageWithFallback';
 import { useTranslation } from 'react-i18next';
 import logger from '../lib/logger';
@@ -416,7 +416,8 @@ export function ResourcesPage() {
                 icon={CloudOff}
                 title="We couldn't load books"
                 message="Something went wrong on our side. Try again in a moment."
-                onRetry={() => loadResource('books')}
+                variant="error"
+                action={{ label: "Try again", icon: RefreshCw, onClick: () => loadResource('books') }}
               />
             ) : displayResources.books.length === 0 ? (
               <NoticeCard
@@ -716,7 +717,8 @@ export function ResourcesPage() {
                 icon={CloudOff}
                 title="We couldn't load worship songs"
                 message="Something went wrong on our side. Try again in a moment."
-                onRetry={() => loadResource('worship')}
+                variant="error"
+                action={{ label: "Try again", icon: RefreshCw, onClick: () => loadResource('worship') }}
               />
             ) : displayResources.worship.length === 0 ? (
               <NoticeCard
@@ -795,7 +797,8 @@ export function ResourcesPage() {
                 icon={CloudOff}
                 title="We couldn't load sermons"
                 message="Something went wrong on our side. Try again in a moment."
-                onRetry={() => loadResource('sermons')}
+                variant="error"
+                action={{ label: "Try again", icon: RefreshCw, onClick: () => loadResource('sermons') }}
               />
             ) : displayResources.sermons.length === 0 ? (
               <NoticeCard

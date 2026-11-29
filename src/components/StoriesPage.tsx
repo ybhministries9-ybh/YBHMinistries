@@ -2,7 +2,7 @@
 
 import { useState, useMemo, useCallback, useRef, useEffect, memo } from "react";
 import { motion } from "motion/react";
-import { MapPin, Play, X, Quote, Maximize, Minimize, Calendar, Upload, Search } from "lucide-react";
+import { MapPin, Play, X, Quote, Maximize, Minimize, Calendar, Upload, Search, CloudOff, RefreshCw, SearchX, MessageSquareQuote } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { logger } from '@/lib/logger';
 import { ImageWithFallback } from "./figma/ImageWithFallback";
@@ -10,6 +10,7 @@ import { toast } from 'sonner';
 import { primaryBackground, borderGray } from "../utils/theme";
 import { useTranslation } from 'react-i18next';
 import { ScrollToTop } from './ScrollToTop';
+import { NoticeCard } from './NoticeCard';
 import { sanitizeInput } from '@/lib/security';
 
 interface Testimonial {
@@ -1089,38 +1090,28 @@ export function StoriesPage() {
     return () => clearTimeout(handle);
   }, [filterNameInput]);
 
-  // fetch public stories from DB (approved & visible)
-  useEffect(() => {
-    let mounted = true;
-    const fetchStories = async () => {
-      try {
-        const resp = await fetch('/api/stories', { headers: { Accept: 'application/json' } });
-        const ct = resp.headers.get('content-type') || '';
-        if (!resp.ok) {
-          const bodyText = await resp.text();
-          throw new Error(`Failed to load stories (${resp.status}): ${bodyText.slice(0, 200)}`);
-        }
-        if (!ct.includes('application/json')) {
-          const bodyText = await resp.text();
-          throw new Error(`Expected JSON but got: ${ct || 'unknown'} (${bodyText.slice(0, 200)})`);
-        }
-        const j = await resp.json();
-        if (!mounted) return;
-        if (j?.success) {
-          setPublicStories(j.data || []);
-        } else {
-          setPublicStories([]);
-        }
-      } catch (err) {
-        // fail silently — keep UI unchanged
-        setPublicStories([]);
-        if (process.env.NODE_ENV !== 'production') console.error('Failed to load public stories', err);
-      }
-    };
-
-    void fetchStories();
-    return () => { mounted = false; };
+  // Load public stories from the DB (approved & visible). A failed load is
+  // tracked separately so it isn't shown as "no testimonies".
+  const [storiesStatus, setStoriesStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const loadStories = useCallback(async () => {
+    setStoriesStatus('loading');
+    try {
+      const resp = await fetch('/api/stories', { headers: { Accept: 'application/json' } });
+      if (!resp.ok) throw new Error(`Failed to load stories (HTTP ${resp.status})`);
+      const j = await resp.json();
+      if (!j?.success) throw new Error('Stories API reported failure');
+      setPublicStories(j.data || []);
+      setStoriesStatus('ready');
+    } catch (err) {
+      logger.error('Failed to load public stories', err);
+      setPublicStories([]);
+      setStoriesStatus('error');
+    }
   }, []);
+
+  useEffect(() => {
+    void loadStories();
+  }, [loadStories]);
 
   // Resolve r2:// thumbnail references to signed URLs for display (cards and modal)
   useEffect(() => {
@@ -1292,6 +1283,17 @@ export function StoriesPage() {
   }, [displayedVideo, pageIndex, pageSize]);
 
   const hasContentForSelection = activeItemsCount > 0;
+  const hasActiveFilters = filterNameInput.trim() !== '' || selectedCategoryKey !== 'all';
+  // Search and category filter are shown only when the active tab has stories
+  const activeTypeHasStories =
+    (activeTypeTab === 'text' ? mappedPublicText.length : mappedPublicVideos.length) > 0;
+  const showFilters = storiesStatus === 'ready' && activeTypeHasStories;
+
+  const clearFilters = useCallback(() => {
+    setFilterNameInput('');
+    setFilterNameQuery('');
+    setSelectedCategoryKey('all');
+  }, []);
 
   const typeTabButtons = useMemo(() => {
     const tabs: Array<{ key: 'text' | 'video'; label: string }> = [
@@ -1361,88 +1363,105 @@ export function StoriesPage() {
               )}
             </div>
 
-              {/* Search + Category + Filters toolbar */}
-              <div className="px-4 md:px-0">
-                <div className="mx-auto w-full">
-                  <div className="h-[1px] w-full bg-gray-700/60" style={{ height: '1px', backgroundColor: borderGray }} />
-                  <div className="pt-4 pb-6">
-                  <div className="flex flex-col gap-3 md:flex-row md:items-center md:gap-4">
-                    <div className="relative flex-1">
-                      <div className="group flex h-12 w-full items-center rounded-md border-2 border-gray-700 bg-[#2E2E2E] pl-4 pr-3 focus-within:border-[#FDB813] focus-within:ring-2 focus-within:ring-[#FDB813] hover:border-[#FDB813] transition-colors md:w-64">
-                        <Search className="pointer-events-none h-5 w-5 flex-shrink-0 text-gray-400 transition-colors group-focus-within:text-[#FDB813]" />
-                        <input
-                          id="storiesFilterName"
-                          type="text"
-                          value={filterNameInput}
-                          onChange={(e) => setFilterNameInput(e.target.value)}
-                          placeholder={searchPlaceholder}
-                          className="ml-3 flex-1 bg-transparent py-3.5 text-sm text-white placeholder:text-gray-400 outline-none"
-                        />
-                        <button
-                          type="button"
-                          aria-label="Clear search"
-                          disabled={!filterNameInput.trim()}
-                          onClick={() => {
-                            if (!filterNameInput.trim()) return;
-                            setFilterNameInput('');
-                            setFilterNameQuery('');
-                            document.getElementById('storiesFilterName')?.focus();
-                          }}
-                          className="ml-2 inline-flex h-8 w-8 items-center justify-center rounded-full text-gray-300 hover:text-white hover:bg-black/20 focus:outline-none focus:ring-2 focus:ring-[#FDB813] disabled:opacity-40 disabled:hover:bg-transparent disabled:cursor-default cursor-pointer"
+              {/* Search + Category + Filters toolbar (only when this tab has stories) */}
+              {showFilters && (
+                <div className="px-4 md:px-0">
+                  <div className="mx-auto w-full">
+                    <div className="h-[1px] w-full bg-gray-700/60" style={{ height: '1px', backgroundColor: borderGray }} />
+                    <div className="pt-4 pb-6">
+                    <div className="flex flex-col gap-3 md:flex-row md:items-center md:gap-4">
+                      <div className="relative flex-1">
+                        <div className="group flex h-12 w-full items-center rounded-md border-2 border-gray-700 bg-[#2E2E2E] pl-4 pr-3 focus-within:border-[#FDB813] focus-within:ring-2 focus-within:ring-[#FDB813] hover:border-[#FDB813] transition-colors md:w-64">
+                          <Search className="pointer-events-none h-5 w-5 flex-shrink-0 text-gray-400 transition-colors group-focus-within:text-[#FDB813]" />
+                          <input
+                            id="storiesFilterName"
+                            type="text"
+                            value={filterNameInput}
+                            onChange={(e) => setFilterNameInput(e.target.value)}
+                            placeholder={searchPlaceholder}
+                            className="ml-3 flex-1 bg-transparent py-3.5 text-sm text-white placeholder:text-gray-400 outline-none"
+                          />
+                          <button
+                            type="button"
+                            aria-label="Clear search"
+                            disabled={!filterNameInput.trim()}
+                            onClick={() => {
+                              if (!filterNameInput.trim()) return;
+                              setFilterNameInput('');
+                              setFilterNameQuery('');
+                              document.getElementById('storiesFilterName')?.focus();
+                            }}
+                            className="ml-2 inline-flex h-8 w-8 items-center justify-center rounded-full text-gray-300 hover:text-white hover:bg-black/20 focus:outline-none focus:ring-2 focus:ring-[#FDB813] disabled:opacity-40 disabled:hover:bg-transparent disabled:cursor-default cursor-pointer"
+                          >
+                            <X className="h-5 w-5" />
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-3 md:flex md:items-center md:gap-4">
+                        <select
+                          id="storiesCategoryFilter"
+                          value={selectedCategoryKey}
+                          onChange={(e) => setSelectedCategoryKey(e.target.value as 'all' | (typeof TAB_CONFIG)[number]['key'])}
+                          className="h-12 w-full rounded-md border-2 border-gray-700 bg-[#2E2E2E] px-4 text-sm text-white outline-none focus:outline-none focus:ring-1 focus:ring-[#FDB813] focus:border-[#FDB813] hover:border-[#FDB813] transition-colors md:w-64 cursor-pointer"
                         >
-                          <X className="h-5 w-5" />
-                        </button>
+                          <option value="all">{categoryFilterLabel}</option>
+                          {TAB_CONFIG.map((tab) => (
+                            <option key={tab.key} value={tab.key}>
+                              {t(`tabs.${tab.key}.label`, { defaultValue: tab.label })}
+                            </option>
+                          ))}
+                        </select>
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 gap-3 md:flex md:items-center md:gap-4">
-                      <select
-                        id="storiesCategoryFilter"
-                        value={selectedCategoryKey}
-                        onChange={(e) => setSelectedCategoryKey(e.target.value as 'all' | (typeof TAB_CONFIG)[number]['key'])}
-                        className="h-12 w-full rounded-md border-2 border-gray-700 bg-[#2E2E2E] px-4 text-sm text-white outline-none focus:outline-none focus:ring-1 focus:ring-[#FDB813] focus:border-[#FDB813] hover:border-[#FDB813] transition-colors md:w-64 cursor-pointer"
-                      >
-                        <option value="all">{categoryFilterLabel}</option>
-                        {TAB_CONFIG.map((tab) => (
-                          <option key={tab.key} value={tab.key}>
-                            {t(`tabs.${tab.key}.label`, { defaultValue: tab.label })}
-                          </option>
-                        ))}
-                      </select>
+                    <div className="mt-4 flex justify-end">
+                      {hasActiveFilters ? (
+                        <button
+                          type="button"
+                          onClick={clearFilters}
+                          className="text-xs text-gray-300 underline hover:text-white cursor-pointer"
+                        >
+                          {clearFiltersLabel}
+                        </button>
+                      ) : null}
+                    </div>
+
+                    <div className="mt-6 h-[1px] w-full bg-gray-700/60" style={{ height: '1px', backgroundColor: borderGray }} />
+                    <div className="pt-6 text-sm text-gray-300">
+                      {totalLabel}:{' '}
+                      <span className="font-semibold text-white">{activeItemsCount}</span> <span className="text-gray-300">Testimonies</span>
                     </div>
                   </div>
-
-                  <div className="mt-4 flex justify-end">
-                    {filterNameInput.trim() || selectedCategoryKey !== 'all' ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setFilterNameInput('');
-                          setFilterNameQuery('');
-                          setSelectedCategoryKey('all');
-                        }}
-                        className="text-xs text-gray-300 underline hover:text-white cursor-pointer"
-                      >
-                        {clearFiltersLabel}
-                      </button>
-                    ) : null}
                   </div>
-
-                  <div className="mt-6 h-[1px] w-full bg-gray-700/60" style={{ height: '1px', backgroundColor: borderGray }} />
-                  <div className="pt-6 text-sm text-gray-300">
-                    {totalLabel}:{' '}
-                    <span className="font-semibold text-white">{activeItemsCount}</span> <span className="text-gray-300">Testimonies</span>
-                  </div>
-                </div>
-                </div>
-              </div>
-
-              {/* Empty-state when no stories in this selection */}
-              {!hasContentForSelection && (
-                <div className="text-center py-12 bg-black border border-gray-700 rounded-lg mb-8">
-                  <p className="text-gray-400">No Stories Available.</p>
                 </div>
               )}
+
+              {/* Loading / error / empty states for the current selection */}
+              {storiesStatus === 'loading' ? (
+                <p className="text-center text-gray-300 py-12">{t('loading')}</p>
+              ) : storiesStatus === 'error' ? (
+                <NoticeCard
+                  icon={CloudOff}
+                  title={t('emptyState.loadError')}
+                  message={t('emptyState.loadErrorMessage')}
+                  variant="error"
+                  action={{ label: t('emptyState.tryAgain'), icon: RefreshCw, onClick: loadStories }}
+                />
+              ) : !hasContentForSelection && showFilters && hasActiveFilters ? (
+                <NoticeCard
+                  icon={SearchX}
+                  title={t('emptyState.noMatchTitle')}
+                  message={t('emptyState.noMatchMessage')}
+                  action={{ label: clearFiltersLabel, onClick: clearFilters }}
+                />
+              ) : !hasContentForSelection ? (
+                <NoticeCard
+                  icon={activeTypeTab === 'video' ? Play : MessageSquareQuote}
+                  title={t(activeTypeTab === 'video' ? 'emptyState.emptyVideoTitle' : 'emptyState.emptyTitle')}
+                  message={t(activeTypeTab === 'video' ? 'emptyState.emptyVideoMessage' : 'emptyState.emptyMessage')}
+                />
+              ) : null}
 
               {/* Paged content */}
               {activeTypeTab === 'text' && pagedText.length > 0 ? (
