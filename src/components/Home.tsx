@@ -516,8 +516,12 @@ export function Home({ initialHeroImages }: HomeProps) {
     };
 
     const fetchEvents = async () => {
-      const events = await getUpcomingEvents();
-      setUpcomingEvents(events);
+      try {
+        setUpcomingEvents(await getUpcomingEvents());
+      } catch {
+        // Events section stays hidden when events can't be loaded
+        setUpcomingEvents([]);
+      }
     };
 
     fetchHeroImages();

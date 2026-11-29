@@ -44,6 +44,11 @@ export default {
   },
   
   events: {
+    loadError: "We couldn't load events",
+    loadErrorMessage: "Something went wrong on our side. Try again in a moment.",
+    tryAgain: "Try again",
+    noEventsTitle: "No upcoming events",
+    noEventsMessage: "New events will appear here soon.",
     title: "Upcoming Events",
     viewDetails: "View Details",
     learnMore: "Learn More",
@@ -87,6 +92,10 @@ export default {
   },
   
   reports: {
+    loadError: "We couldn't load reports",
+    loadErrorMessage: "Something went wrong on our side. Try again in a moment.",
+    tryAgain: "Try again",
+    noReportsMessage: "Enrollment reports will appear here once they're published.",
     title: "Yearly Enrollment Reports",
     selectYear: "Select Year",
     selectClassType: "Select Class Type",

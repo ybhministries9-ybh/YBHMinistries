@@ -2,9 +2,10 @@
 
 import { useState, useRef, useEffect, useMemo, useCallback, memo } from "react";
 import { useRouter } from 'next/navigation';
-import { Calendar, FileText, ChevronRight, Users, Clock, MapPin, User, ArrowRight, ArrowLeft, BarChart3, Share2 } from "lucide-react";
+import { Calendar, FileText, ChevronRight, Users, Clock, MapPin, User, ArrowRight, ArrowLeft, BarChart3, Share2, CloudOff, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import logger from '../../lib/logger';
+import { NoticeCard } from '../NoticeCard';
 import SharePopup from '../SharePopup';
 import Worship24Section from '../Worship24Section';
 import { getEvents, type Event } from "../../utils/eventsData";
@@ -111,6 +112,9 @@ EventCard.displayName = "EventCard";
 
 
 // Main Component
+const ALL_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December'];
+
 export function NewsPage() {
   const { t, i18n } = useTranslation(['news', 'common']);
   const [activeTab, setActiveTab] = useState("events");
@@ -123,8 +127,10 @@ export function NewsPage() {
   const [selectedClassType, setSelectedClassType] = useState('keyboard');
   const [events, setEvents] = useState<Event[]>([]);
   const [isLoadingEvents, setIsLoadingEvents] = useState(true);
+  const [eventsFailed, setEventsFailed] = useState(false);
   const [enrollmentData, setEnrollmentData] = useState<any>({});
   const [isLoadingReports, setIsLoadingReports] = useState(true);
+  const [reportsFailed, setReportsFailed] = useState(false);
   const [copiedLink, _setCopiedLink] = useState(false);
   const [showSharePopup, setShowSharePopup] = useState(false);
   const [shareUrl, setShareUrl] = useState('');
@@ -132,76 +138,78 @@ export function NewsPage() {
   const EVENTS_PER_PAGE = 10;
   const timelineRef = useRef(null);
 
-  // Fetch events from the database
-  useEffect(() => {
-    const fetchEvents = async () => {
-      try {
-        setIsLoadingEvents(true);
-        const fetchedEvents = await getEvents();
-        setEvents(fetchedEvents);
-      } catch (error) {
-          logger.error('Error fetching events', error);
-          setEvents([]);
-        } finally {
-        setIsLoadingEvents(false);
-      }
-    };
-    fetchEvents();
+  // Fetch events from the database (also used by the "Try again" button)
+  const loadEvents = useCallback(async () => {
+    setIsLoadingEvents(true);
+    setEventsFailed(false);
+    try {
+      setEvents(await getEvents());
+    } catch (error) {
+      logger.error('Error fetching events', error);
+      setEvents([]);
+      setEventsFailed(true);
+    } finally {
+      setIsLoadingEvents(false);
+    }
   }, []);
 
-  // Fetch reports from the database with memoized month normalization
   useEffect(() => {
-    const allMonths = ['January', 'February', 'March', 'April', 'May', 'June', 
-                       'July', 'August', 'September', 'October', 'November', 'December'];
-    
-    const fetchReports = async () => {
-      try {
-        setIsLoadingReports(true);
-        const response = await fetch('/api/reports', { 
-          next: { revalidate: 60 } // Cache on client side for 60 seconds
-        });
-        const result = await response.json();
+    loadEvents();
+  }, [loadEvents]);
+
+  // Fetch reports from the database (also used by the "Try again" button)
+  const loadReports = useCallback(async () => {
+    setIsLoadingReports(true);
+    setReportsFailed(false);
+    try {
+      const response = await fetch('/api/reports');
+      if (!response.ok) throw new Error(`Failed to load reports (HTTP ${response.status})`);
+      const result = await response.json();
+      if (!result?.success) throw new Error('Reports API reported failure');
+
+      if (result.data && Object.keys(result.data).length > 0) {
+        // Ensure all months are present in the data
+        const normalizedData: Record<string, Record<string, any[]>> = {};
         
-        if (result.success && result.data && Object.keys(result.data).length > 0) {
-          // Ensure all months are present in the data
-          const normalizedData: Record<string, Record<string, any[]>> = {};
-          
-          Object.keys(result.data).forEach(year => {
-            normalizedData[year] = {};
-            Object.keys(result.data[year]).forEach(classType => {
-              const existingData = result.data[year][classType];
-              const monthMap = new Map(existingData.map((item: any) => [item.month, item]));
-              
-              // Ensure all 12 months exist with default values
-              normalizedData[year][classType] = allMonths.map(month => 
-                monthMap.get(month) || { month, indian: 0, nonIndian: 0, total: 0 }
-              );
-            });
+        Object.keys(result.data).forEach(year => {
+          normalizedData[year] = {};
+          Object.keys(result.data[year]).forEach(classType => {
+            const existingData = result.data[year][classType];
+            const monthMap = new Map(existingData.map((item: any) => [item.month, item]));
+            
+            // Ensure all 12 months exist with default values
+            normalizedData[year][classType] = ALL_MONTHS.map(month => 
+              monthMap.get(month) || { month, indian: 0, nonIndian: 0, total: 0 }
+            );
           });
-          
-          setEnrollmentData(normalizedData);
-          
-          // Set initial year to the most recent year available
-          const years = Object.keys(normalizedData).map(Number).sort((a, b) => b - a);
-          if (years.length > 0) {
-            setSelectedReportYear(years[0]);
-            const classTypes = Object.keys(normalizedData[years[0]]);
-            if (classTypes.length > 0) {
-              setSelectedClassType(classTypes[0]);
-            }
+        });
+        
+        setEnrollmentData(normalizedData);
+        
+        // Set initial year to the most recent year available
+        const years = Object.keys(normalizedData).map(Number).sort((a, b) => b - a);
+        if (years.length > 0) {
+          setSelectedReportYear(years[0]);
+          const classTypes = Object.keys(normalizedData[years[0]]);
+          if (classTypes.length > 0) {
+            setSelectedClassType(classTypes[0]);
           }
-        } else {
-          setEnrollmentData({});
         }
-      } catch (error) {
-        logger.error('Error fetching reports', error);
+      } else {
         setEnrollmentData({});
-      } finally {
-        setIsLoadingReports(false);
       }
-    };
-    fetchReports();
+    } catch (error) {
+      logger.error('Error fetching reports', error);
+      setEnrollmentData({});
+      setReportsFailed(true);
+    } finally {
+      setIsLoadingReports(false);
+    }
   }, []);
+
+  useEffect(() => {
+    loadReports();
+  }, [loadReports]);
 
   // Update class type when year changes to ensure it exists for that year
   useEffect(() => {
@@ -750,11 +758,20 @@ export function NewsPage() {
                       </div>
                     )}
                   </>
+                ) : isLoadingEvents ? null : eventsFailed ? (
+                  <NoticeCard
+                    icon={CloudOff}
+                    title={t('news:events.loadError')}
+                    message={t('news:events.loadErrorMessage')}
+                    variant="error"
+                    action={{ label: t('news:events.tryAgain'), icon: RefreshCw, onClick: loadEvents }}
+                  />
                 ) : (
-                  <div className="text-center py-12 bg-[#2E2E2E] rounded-lg">
-                    <Calendar size={48} className="mx-auto text-gray-600 mb-4" />
-                    <p className="text-gray-400 text-lg">No events available</p>
-                  </div>
+                  <NoticeCard
+                    icon={Calendar}
+                    title={t('news:events.noEventsTitle')}
+                    message={t('news:events.noEventsMessage')}
+                  />
                 )}
               </div>
             ) : (
@@ -777,10 +794,20 @@ export function NewsPage() {
               <div className="text-center py-12">
                 <p className="text-gray-400">Loading reports...</p>
               </div>
+            ) : reportsFailed ? (
+              <NoticeCard
+                icon={CloudOff}
+                title={t('news:reports.loadError')}
+                message={t('news:reports.loadErrorMessage')}
+                variant="error"
+                action={{ label: t('news:reports.tryAgain'), icon: RefreshCw, onClick: loadReports }}
+              />
             ) : Object.keys(enrollmentData).length === 0 ? (
-              <div className="text-center py-12 bg-[#2E2E2E] rounded-lg">
-                <p className="text-gray-400">{t('news:reports.noReportsAvailable')}</p>
-              </div>
+              <NoticeCard
+                icon={BarChart3}
+                title={t('news:reports.noReportsAvailable')}
+                message={t('news:reports.noReportsMessage')}
+              />
             ) : (
               <>
             

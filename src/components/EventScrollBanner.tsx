@@ -37,8 +37,12 @@ export function EventScrollBanner() {
 
   useEffect(() => {
     const loadEvents = async () => {
-      const events = await getUpcomingEvents(5);
-      setUpcomingEvents(events);
+      try {
+        setUpcomingEvents(await getUpcomingEvents(5));
+      } catch {
+        // Banner stays hidden when events can't be loaded
+        setUpcomingEvents([]);
+      }
     };
     loadEvents();
   }, []);
