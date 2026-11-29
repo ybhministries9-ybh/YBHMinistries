@@ -2,7 +2,8 @@
 
 import { useState, useMemo, useCallback, useEffect } from "react";
 import { motion } from "motion/react";
-import { primaryBackground} from "../../utils/theme";
+import { CloudOff, HandHeart } from "lucide-react";
+import { primaryBackground } from "../../utils/theme";
 import { useTranslation } from 'react-i18next';
 import { HMSPage } from './HMSPage';
 import { HallelBibleSchoolMinistry } from './HallelBibleSchoolMinistry';
@@ -12,7 +13,9 @@ import { HallelBibleCollege } from './HallelBibleCollege';
 import { HMSSummerTraining } from './HMSSummerTraining';
 import { HallelChurch } from './HallelChurch';
 import { ScrollToTop } from '../ScrollToTop';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { NoticeCard } from '../NoticeCard';
+import logger from '../../lib/logger';
+import { useSearchParams } from 'next/navigation';
 
 // Map slug to component
 const COMPONENT_MAP: Record<string, React.ComponentType> = {
@@ -58,33 +61,40 @@ export function MinistriesPage() {
   const { t } = useTranslation('ministries');
   const [ministries, setMinistries] = useState<Ministry[]>([]);
   const [loading, setLoading] = useState(true);
+  // True when the ministries could not be loaded (distinct from "none active")
+  const [failed, setFailed] = useState(false);
   const [activeTab, setActiveTab] = useState<string>("");
-  const _router = useRouter();
   const searchParams = useSearchParams();
 
-  // Fetch ministries and set initial tab from URL or default
-  useEffect(() => {
-    async function fetchAndSetTab() {
-      try {
-        const response = await fetch('/api/ministries');
-        const data = await response.ok ? await response.json() : [];
-        const sortedMinistries = sortMinistries(data);
-        setMinistries(sortedMinistries);
-        const tab = searchParams.get('tab') || "";
-        if (tab && sortedMinistries.some(m => m.slug === tab)) {
-          setActiveTab(tab);
-        } else if (sortedMinistries.length > 0) {
-          setActiveTab(sortedMinistries[0].slug);
-        }
-      } catch {
-        setMinistries([]);
-      } finally {
-        setLoading(false);
+  // Fetch ministries and set the initial tab from the URL or default.
+  // Also used by the "Try again" button.
+  const loadMinistries = useCallback(async () => {
+    setLoading(true);
+    setFailed(false);
+    try {
+      const response = await fetch('/api/ministries');
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = await response.json();
+      const sortedMinistries = sortMinistries(Array.isArray(data) ? data : []);
+      setMinistries(sortedMinistries);
+      const tab = new URLSearchParams(window.location.search).get('tab') || "";
+      if (tab && sortedMinistries.some(m => m.slug === tab)) {
+        setActiveTab(tab);
+      } else if (sortedMinistries.length > 0) {
+        setActiveTab(sortedMinistries[0].slug);
       }
+    } catch (error) {
+      logger.error('Error loading ministries', error);
+      setMinistries([]);
+      setFailed(true);
+    } finally {
+      setLoading(false);
     }
-    fetchAndSetTab();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    loadMinistries();
+  }, [loadMinistries]);
 
   // Listen for tab query param changes and update activeTab
   useEffect(() => {
@@ -140,16 +150,28 @@ export function MinistriesPage() {
     );
   }
 
-  // Show message when no active ministries
-  if (!loading && ministries.length === 0) {
+  // Load failure or no active ministries
+  if (failed || ministries.length === 0) {
     return (
       <div
-        className="min-h-screen flex items-center justify-center text-white"
+        className="min-h-screen flex items-center justify-center text-white px-4"
         style={{ backgroundColor: primaryBackground }}
       >
-        <div className="text-center px-4">
-          <h2 className="text-2xl md:text-3xl font-bold mb-2">{t('noMinistries')}</h2>
-        </div>
+        {failed ? (
+          <NoticeCard
+            icon={CloudOff}
+            title={t('loadError')}
+            message={t('loadErrorMessage')}
+            onRetry={loadMinistries}
+            retryLabel={t('tryAgain')}
+          />
+        ) : (
+          <NoticeCard
+            icon={HandHeart}
+            title={t('noMinistries')}
+            message={t('noMinistriesMessage')}
+          />
+        )}
       </div>
     );
   }

@@ -5,7 +5,11 @@ export default {
   },
   title: "Our Ministries",
   subtitle: "Discover the various ways we serve and impact communities through worship",
-  noMinistries: "No Ministries Available Currently",
+  noMinistries: "No ministries yet",
+  noMinistriesMessage: "Our ministries will appear here soon.",
+  loadError: "We couldn't load ministries",
+  loadErrorMessage: "Something went wrong on our side. Try again in a moment.",
+  tryAgain: "Try again",
   
   tabs: {
     hms: "Hallel Music School",

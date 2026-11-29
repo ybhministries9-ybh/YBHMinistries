@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { sql } from '@vercel/postgres';
+import { NO_STORE_HEADERS } from '@/lib/httpCache';
 
 // GET - Fetch active ministries only (public)
 // Cache for 5 minutes to reduce database load
@@ -25,7 +26,7 @@ export async function GET() {
     console.error('Error fetching ministries:', error);
     return NextResponse.json(
       { error: 'Failed to fetch ministries' },
-      { status: 500 }
+      { status: 500, headers: NO_STORE_HEADERS }
     );
   }
 }
