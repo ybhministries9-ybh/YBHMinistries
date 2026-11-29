@@ -5,6 +5,10 @@ export default {
   },
   title: "Support Our Ministry",
   subtitle: "Partner with us in transforming lives through worship",
+  loading: "Loading donation details...",
+  loadError: "We couldn't load donation details",
+  loadErrorMessage: "Something went wrong on our side. Try again in a moment.",
+  tryAgain: "Try again",
   
   hero: {
     title: "Support Our Ministry",

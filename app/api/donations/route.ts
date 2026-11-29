@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { sql } from '@vercel/postgres';
-import { PUBLIC_CACHE_HEADERS, SIGNED_URL_TTL_SECONDS } from '@/lib/httpCache';
+import { NO_STORE_HEADERS, PUBLIC_CACHE_HEADERS, SIGNED_URL_TTL_SECONDS } from '@/lib/httpCache';
 
 export const dynamic = 'force-dynamic';
 
@@ -63,6 +63,6 @@ export async function GET(request: NextRequest) {
     return response;
   } catch (error) {
     console.error('Error in GET /api/donations:', error);
-    return NextResponse.json({ success: false, error: 'Failed to fetch donations' }, { status: 500 });
+    return NextResponse.json({ success: false, error: 'Failed to fetch donations' }, { status: 500, headers: NO_STORE_HEADERS });
   }
 }
