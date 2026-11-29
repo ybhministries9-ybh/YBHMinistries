@@ -1347,7 +1347,7 @@ export function StoriesPage() {
                     {videoShareNotice}
                   </p>
                 </div>
-              ) : (
+              ) : storiesStatus === 'ready' ? (
                 <button
                   type="button"
                   onClick={() => {
@@ -1360,7 +1360,7 @@ export function StoriesPage() {
                   </svg>
                   {shareATestimonyLabel}
                 </button>
-              )}
+              ) : null}
             </div>
 
               {/* Search + Category + Filters toolbar (only when this tab has stories) */}
@@ -1520,8 +1520,10 @@ export function StoriesPage() {
               ) : null}
         </div>
 
-        {/* Submit Testimony Form - Common for all tabs */}
-        <SubmitTestimonyForm />
+        {/* Submit Testimony Form - Common for all tabs. Hidden until stories have
+            loaded: if the database is unavailable a submission would fail, and the
+            "couldn't load" card above already explains this and offers a retry. */}
+        {storiesStatus === 'ready' && <SubmitTestimonyForm />}
       </div>
 
       {/* Floating Scroll to Top Button */}
