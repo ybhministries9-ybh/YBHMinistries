@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { sql } from '@vercel/postgres';
+import { NO_STORE_HEADERS } from '@/lib/httpCache';
 
 // Rendered per request; CDN caching comes from the Cache-Control header set on
 // the response below. (A `revalidate` export here would be ignored, because
@@ -174,7 +175,7 @@ export async function GET(request: NextRequest) {
     console.error('Error fetching resources:', error);
     return NextResponse.json(
       { success: false, error: 'Failed to fetch resources' },
-      { status: 500 }
+      { status: 500, headers: NO_STORE_HEADERS }
     );
   }
 }

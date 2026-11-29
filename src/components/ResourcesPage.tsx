@@ -5,7 +5,7 @@ import { ShoppingCart, Plus, MessageCircle, ArrowUpRight, Minus, X, Calendar, Ph
 import { ImageWithFallback } from './figma/ImageWithFallback';
 import { useTranslation } from 'react-i18next';
 import logger from '../lib/logger';
-import { ResourceNotice } from './ResourceNotice';
+import { NoticeCard } from './NoticeCard';
 
 // Utility function to extract YouTube thumbnail from video URL
 function getYouTubeThumbnail(url: string, quality: 'maxres' | 'sd' | 'hq' = 'sd'): string {
@@ -412,14 +412,14 @@ export function ResourcesPage() {
                 <p className="text-white text-lg">Loading books...</p>
               </div>
             ) : failed.books ? (
-              <ResourceNotice
+              <NoticeCard
                 icon={CloudOff}
                 title="We couldn't load books"
                 message="Something went wrong on our side. Try again in a moment."
                 onRetry={() => loadResource('books')}
               />
             ) : displayResources.books.length === 0 ? (
-              <ResourceNotice
+              <NoticeCard
                 icon={BookOpen}
                 title="No books yet"
                 message="New books will appear here soon."
@@ -712,14 +712,14 @@ export function ResourcesPage() {
                 <p className="text-white text-lg">Loading worship videos...</p>
               </div>
             ) : failed.worship ? (
-              <ResourceNotice
+              <NoticeCard
                 icon={CloudOff}
                 title="We couldn't load worship songs"
                 message="Something went wrong on our side. Try again in a moment."
                 onRetry={() => loadResource('worship')}
               />
             ) : displayResources.worship.length === 0 ? (
-              <ResourceNotice
+              <NoticeCard
                 icon={Music}
                 title="No worship songs yet"
                 message="New worship videos will appear here soon."
@@ -791,14 +791,14 @@ export function ResourcesPage() {
                 <p className="text-white text-lg">Loading sermons...</p>
               </div>
             ) : failed.sermons ? (
-              <ResourceNotice
+              <NoticeCard
                 icon={CloudOff}
                 title="We couldn't load sermons"
                 message="Something went wrong on our side. Try again in a moment."
                 onRetry={() => loadResource('sermons')}
               />
             ) : displayResources.sermons.length === 0 ? (
-              <ResourceNotice
+              <NoticeCard
                 icon={Mic}
                 title="No sermons yet"
                 message="New messages will appear here soon."

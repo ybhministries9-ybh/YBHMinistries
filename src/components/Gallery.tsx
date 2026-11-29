@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useMemo, useCallback, useEffect, useRef } from "react";
-import { X, ChevronLeft, ChevronRight, Play} from "lucide-react";
+import { X, ChevronLeft, ChevronRight, Play, CloudOff, ImageOff } from "lucide-react";
 import VideoJsonLd from './VideoJsonLd';
 import Masonry, { ResponsiveMasonry } from "react-responsive-masonry";
 import { Button } from "./ui/button";
@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next';
 import logger from '../lib/logger';
 import VideoCard from './gallery/VideoCard';
 import ImageCard from './gallery/ImageCard';
+import { NoticeCard } from './NoticeCard';
 
 interface GalleryImage {
   id?: number | string;
@@ -150,9 +151,10 @@ export function Gallery() {
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [thumbnailErrors, setThumbnailErrors] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [galleryImages, setGalleryImages] = useState<Record<string, GalleryImage[]>>({});
   const [galleryVideos, setGalleryVideos] = useState<Record<string, Video[]>>({});
+  // Tabs whose data failed to load (shown as "couldn't load" instead of "no images")
+  const [failedTabs, setFailedTabs] = useState<Set<string>>(new Set());
   const videoSectionRef = useRef<HTMLDivElement>(null);
   const [visibleCounts, setVisibleCounts] = useState<Record<string, number>>(initialVisibleCounts);
   const [visibleVideoCounts, setVisibleVideoCounts] = useState<Record<string, number>>(initialVisibleCounts);
@@ -189,21 +191,38 @@ export function Gallery() {
     });
   }, []);
 
+  // Fetch one category. Throws when the API fails, because the API answers
+  // failures with empty arrays, which would otherwise look like an empty tab.
+  const fetchCategory = useCallback(async (key: string) => {
+    const res = await fetch(`/api/gallery?category=${key}`);
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data?.success) throw new Error(`Gallery ${key}: HTTP ${res.status}`);
+    return {
+      images: (data.data?.images || []) as GalleryImage[],
+      videos: (data.data?.videos || []) as Video[]
+    };
+  }, []);
+
   useEffect(() => {
     const fetchGalleryData = async () => {
       setLoading(true);
-      setError(null);
       try {
         // First, fetch the active tab immediately for instant display
         const activeTabKey = initialTab || 'guinness-events';
-        const activeRes = await fetch(`/api/gallery?category=${activeTabKey}`);
-        const activeData = await activeRes.json();
-        const activeImages = activeData.success ? activeData.data.images || [] : [];
-        const activeVideos = activeData.success ? activeData.data.videos || [] : [];
-        
+        const failed = new Set<string>();
+        let activeImages: GalleryImage[] = [];
+        let activeVideos: Video[] = [];
+        try {
+          ({ images: activeImages, videos: activeVideos } = await fetchCategory(activeTabKey));
+        } catch (err) {
+          logger.error('Error fetching gallery category', err);
+          failed.add(activeTabKey);
+        }
+
         // Immediately set the active tab data and stop loading
         setGalleryImages({ [activeTabKey]: activeImages });
         setGalleryVideos({ [activeTabKey]: activeVideos });
+        setFailedTabs(new Set(failed));
         setLoading(false); // Show content immediately
         
         // Prefetch first visible images for instant rendering
@@ -213,11 +232,11 @@ export function Gallery() {
         const otherTabs = TAB_CONFIG.filter(tab => tab.key !== activeTabKey);
         const promises = otherTabs.map(async (tab) => {
           try {
-            const res = await fetch(`/api/gallery?category=${tab.key}`);
-            const data = await res.json();
-            return { key: tab.key, data: data.success ? { images: data.data.images || [], videos: data.data.videos || [] } : { images: [], videos: [] } };
-          } catch {
-            return { key: tab.key, data: { images: [], videos: [] } };
+            return { key: tab.key, data: await fetchCategory(tab.key) };
+          } catch (err) {
+            logger.error('Error fetching gallery category', err);
+            failed.add(tab.key);
+            return { key: tab.key, data: { images: [] as GalleryImage[], videos: [] as Video[] } };
           }
         });
 
@@ -231,6 +250,7 @@ export function Gallery() {
 
         setGalleryImages(imagesMap);
         setGalleryVideos(videosMap);
+        setFailedTabs(new Set(failed));
 
         // If the page was opened with view=videos but this tab has no videos,
         // fall back to the photos view and update the URL so the gallery shows images.
@@ -261,13 +281,29 @@ export function Gallery() {
         }
           } catch (err) {
           logger.error('Error fetching gallery data', err);
-          setError('Failed to load gallery. Please try again later.');
         } finally {
           setLoading(false);
         }
       };
       fetchGalleryData();
-    }, [initialTab, initialView, prefetchImages]);
+    }, [initialTab, initialView, prefetchImages, fetchCategory]);
+
+  // Retry a single tab that failed to load
+  const retryTab = useCallback(async (key: string) => {
+    try {
+      const { images, videos } = await fetchCategory(key);
+      setGalleryImages(prev => ({ ...prev, [key]: images }));
+      setGalleryVideos(prev => ({ ...prev, [key]: videos }));
+      setFailedTabs(prev => {
+        const next = new Set(prev);
+        next.delete(key);
+        return next;
+      });
+      prefetchImages(images, 12);
+    } catch (err) {
+      logger.error('Error retrying gallery category', err);
+    }
+  }, [fetchCategory, prefetchImages]);
 
   const handleTabChange = useCallback((tabKey: string) => {
     setActiveTab(tabKey);
@@ -322,7 +358,6 @@ export function Gallery() {
     );
   }), [activeTab, handleTabChange, t]);
 
-  const _currentTab = useMemo(() => TAB_CONFIG.find((tab) => tab.key === activeTab), [activeTab]);
   const sectionImages = useMemo(() => galleryImages[activeTab] || [], [activeTab, galleryImages]);
   const visibleImages = useMemo(() => sectionImages.slice(0, visibleCounts[activeTab]), [sectionImages, visibleCounts, activeTab]);
   const hasMore = useMemo(() => visibleCounts[activeTab] < sectionImages.length, [visibleCounts, activeTab, sectionImages.length]);
@@ -332,10 +367,9 @@ export function Gallery() {
   const hasMoreVideos = useMemo(() => visibleVideoCounts[activeTab] < sortedVideos.length, [visibleVideoCounts, activeTab, sortedVideos.length]);
 
   if (loading) return (<div className="min-h-screen text-white flex items-center justify-center" style={{ backgroundColor: primaryBackground }}><div className="text-center"><div className="animate-spin rounded-full h-16 w-16 border-b-2 border-[#FDB813] mx-auto mb-4"></div><p className="text-lg">Loading gallery...</p></div></div>);
-  if (error) return (<div className="min-h-screen text-white flex items-center justify-center" style={{ backgroundColor: primaryBackground }}><div className="text-center"><p className="text-lg text-red-400 mb-4">{error}</p><button onClick={() => window.location.reload()} className="px-6 py-2 bg-[#FDB813] text-black rounded-lg hover:bg-[#DAA520] transition-colors">Retry</button></div></div>);
 
   // The lightbox root is a modal dialog: it owns the click-to-close and arrow-key handlers
   // by design, which this rule cannot model for role="dialog".
   // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
-  return (<div className="min-h-screen text-white" style={{ backgroundColor: primaryBackground }}><div className="container mx-auto px-4 md:px-4 pt-12 md:pt-30 pb-16"><div className="mb-12 my-8"><div className="flex flex-wrap justify-center gap-2 md:gap-3" role="tablist">{tabButtons}</div></div><div className="mt-8" role="tabpanel"><div className="text-center mb-10"><h2 className="text-3xl md:text-4xl text-white mb-4">{t(`tabs.${activeTab}.title`)}</h2><div className="w-24 h-1 mx-auto rounded-full" style={{ backgroundColor: accentGold }}></div></div>{sectionImages && sectionImages.length > 0 ? (<><ResponsiveMasonry columnsCountBreakPoints={{ 350: 2, 768: 3, 1024: 4 }}><Masonry gutter="16px">{visibleImages.map((image, index) => (<ImageCard key={`${activeTab}-${index}`} image={image} index={index} title={t(`tabs.${activeTab}.title`)} onClick={() => openLightbox(index)} eager={index < 8} />))}</Masonry></ResponsiveMasonry>{hasMore && (<div className="flex justify-center mt-8"><Button onClick={loadMore} className="px-8 py-3 shadow-lg rounded-full font-semibold transition-all duration-300" style={{ backgroundColor: "#FDB813", color: "black" }} onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = "#DAA520")} onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = "#FDB813")}>{t('loadMore')}</Button></div>)}</>) : (<div className="text-center py-12"><p className="text-gray-400 text-lg">{t('noImages')}</p></div>)}{videos.length > 0 && (<div className="mt-12" ref={videoSectionRef}><VideoJsonLd videos={sortedVideos} /><div className="flex items-center mb-6"><div className="flex-grow h-px bg-gray-700"></div><h3 className="text-xl text-white font-medium px-4 flex items-center"><Play size={20} className="text-[#FDB813] mr-2" />{t('videoGallery')}</h3><div className="flex-grow h-px bg-gray-700"></div></div><div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">{visibleVideos.map((video) => (<VideoCard key={video.id} video={video} onThumbnailError={handleThumbnailError} getThumbnailUrl={getThumbnailUrl} />))}</div>{hasMoreVideos && (<div className="flex justify-center mt-8"><Button onClick={loadMoreVideos} className="px-8 py-3 shadow-lg font-semibold transition-all duration-300" style={{ backgroundColor: "#FDB813", color: "black" }} onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = "#DAA520")} onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = "#FDB813")}>{t('loadMoreVideos')}</Button></div>)}</div>)}</div></div>{lightboxOpen && (<div className="fixed inset-0 bg-black bg-opacity-95 z-50 flex items-center justify-center" onClick={closeLightbox} onKeyDown={handleKeyDown} tabIndex={0} role="dialog" aria-modal="true"><button className="absolute top-4 right-4 text-white hover:text-gray-300 z-10 p-2 rounded-full bg-black/50 hover:bg-black/70 transition-colors cursor-pointer" onClick={closeLightbox} aria-label="Close lightbox"><X size={32} /></button><button className={`absolute left-4 top-1/2 transform -translate-y-1/2 z-10 p-2 rounded-full transition-colors ${currentImageIndex === 0 ? 'text-gray-600 bg-black/30 cursor-not-allowed opacity-50' : 'text-white hover:text-gray-300 bg-black/50 hover:bg-black/70 cursor-pointer'}`} onClick={(e) => { e.stopPropagation(); if (currentImageIndex > 0) prevImage(); }} disabled={currentImageIndex === 0} aria-label="Previous image"><ChevronLeft size={40} /></button><button className={`absolute right-4 top-1/2 transform -translate-y-1/2 z-10 p-2 rounded-full transition-colors ${currentImageIndex === sectionImages.length - 1 ? 'text-gray-600 bg-black/30 cursor-not-allowed opacity-50' : 'text-white hover:text-gray-300 bg-black/50 hover:bg-black/70 cursor-pointer'}`} onClick={(e) => { e.stopPropagation(); if (currentImageIndex < sectionImages.length - 1) nextImage(); }} disabled={currentImageIndex === sectionImages.length - 1} aria-label="Next image"><ChevronRight size={40} /></button><div className="flex items-center justify-center p-4 w-full h-full" onClick={(e) => e.stopPropagation()} role="presentation"><img src={sectionImages[currentImageIndex]?.url} alt={`${t(`tabs.${activeTab}.title`)} ${currentImageIndex + 1}`} className="max-w-[90vw] max-h-[90vh] w-auto h-auto object-contain" loading="eager" decoding="async" /></div><div className="absolute bottom-4 left-1/2 transform -translate-x-1/2 text-white bg-black/50 px-4 py-2 rounded-full">{currentImageIndex + 1} / {sectionImages.length}</div></div>)}</div>);
+  return (<div className="min-h-screen text-white" style={{ backgroundColor: primaryBackground }}><div className="container mx-auto px-4 md:px-4 pt-12 md:pt-30 pb-16"><div className="mb-12 my-8"><div className="flex flex-wrap justify-center gap-2 md:gap-3" role="tablist">{tabButtons}</div></div><div className="mt-8" role="tabpanel"><div className="text-center mb-10"><h2 className="text-3xl md:text-4xl text-white mb-4">{t(`tabs.${activeTab}.title`)}</h2><div className="w-24 h-1 mx-auto rounded-full" style={{ backgroundColor: accentGold }}></div></div>{sectionImages && sectionImages.length > 0 ? (<><ResponsiveMasonry columnsCountBreakPoints={{ 350: 2, 768: 3, 1024: 4 }}><Masonry gutter="16px">{visibleImages.map((image, index) => (<ImageCard key={`${activeTab}-${index}`} image={image} index={index} title={t(`tabs.${activeTab}.title`)} onClick={() => openLightbox(index)} eager={index < 8} />))}</Masonry></ResponsiveMasonry>{hasMore && (<div className="flex justify-center mt-8"><Button onClick={loadMore} className="px-8 py-3 shadow-lg rounded-full font-semibold transition-all duration-300" style={{ backgroundColor: "#FDB813", color: "black" }} onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = "#DAA520")} onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = "#FDB813")}>{t('loadMore')}</Button></div>)}</>) : failedTabs.has(activeTab) ? (<NoticeCard icon={CloudOff} title={t('loadError')} message={t('loadErrorMessage')} onRetry={() => retryTab(activeTab)} retryLabel={t('tryAgain')} />) : activeTab in galleryImages ? (<NoticeCard icon={ImageOff} title={t('noImages')} message={t('noImagesMessage')} />) : null}{videos.length > 0 && (<div className="mt-12" ref={videoSectionRef}><VideoJsonLd videos={sortedVideos} /><div className="flex items-center mb-6"><div className="flex-grow h-px bg-gray-700"></div><h3 className="text-xl text-white font-medium px-4 flex items-center"><Play size={20} className="text-[#FDB813] mr-2" />{t('videoGallery')}</h3><div className="flex-grow h-px bg-gray-700"></div></div><div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">{visibleVideos.map((video) => (<VideoCard key={video.id} video={video} onThumbnailError={handleThumbnailError} getThumbnailUrl={getThumbnailUrl} />))}</div>{hasMoreVideos && (<div className="flex justify-center mt-8"><Button onClick={loadMoreVideos} className="px-8 py-3 shadow-lg font-semibold transition-all duration-300" style={{ backgroundColor: "#FDB813", color: "black" }} onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = "#DAA520")} onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = "#FDB813")}>{t('loadMoreVideos')}</Button></div>)}</div>)}</div></div>{lightboxOpen && (<div className="fixed inset-0 bg-black bg-opacity-95 z-50 flex items-center justify-center" onClick={closeLightbox} onKeyDown={handleKeyDown} tabIndex={0} role="dialog" aria-modal="true"><button className="absolute top-4 right-4 text-white hover:text-gray-300 z-10 p-2 rounded-full bg-black/50 hover:bg-black/70 transition-colors cursor-pointer" onClick={closeLightbox} aria-label="Close lightbox"><X size={32} /></button><button className={`absolute left-4 top-1/2 transform -translate-y-1/2 z-10 p-2 rounded-full transition-colors ${currentImageIndex === 0 ? 'text-gray-600 bg-black/30 cursor-not-allowed opacity-50' : 'text-white hover:text-gray-300 bg-black/50 hover:bg-black/70 cursor-pointer'}`} onClick={(e) => { e.stopPropagation(); if (currentImageIndex > 0) prevImage(); }} disabled={currentImageIndex === 0} aria-label="Previous image"><ChevronLeft size={40} /></button><button className={`absolute right-4 top-1/2 transform -translate-y-1/2 z-10 p-2 rounded-full transition-colors ${currentImageIndex === sectionImages.length - 1 ? 'text-gray-600 bg-black/30 cursor-not-allowed opacity-50' : 'text-white hover:text-gray-300 bg-black/50 hover:bg-black/70 cursor-pointer'}`} onClick={(e) => { e.stopPropagation(); if (currentImageIndex < sectionImages.length - 1) nextImage(); }} disabled={currentImageIndex === sectionImages.length - 1} aria-label="Next image"><ChevronRight size={40} /></button><div className="flex items-center justify-center p-4 w-full h-full" onClick={(e) => e.stopPropagation()} role="presentation"><img src={sectionImages[currentImageIndex]?.url} alt={`${t(`tabs.${activeTab}.title`)} ${currentImageIndex + 1}`} className="max-w-[90vw] max-h-[90vh] w-auto h-auto object-contain" loading="eager" decoding="async" /></div><div className="absolute bottom-4 left-1/2 transform -translate-x-1/2 text-white bg-black/50 px-4 py-2 rounded-full">{currentImageIndex + 1} / {sectionImages.length}</div></div>)}</div>);
 }

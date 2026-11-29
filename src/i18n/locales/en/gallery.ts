@@ -58,6 +58,10 @@ export default {
     worship: "Worship",
     community: "Community"
   },
-  noImages: "No images found",
+  noImages: "No images yet",
+  noImagesMessage: "New photos will appear here soon.",
+  loadError: "We couldn't load images",
+  loadErrorMessage: "Something went wrong on our side. Try again in a moment.",
+  tryAgain: "Try again",
   loading: "Loading..."
 };

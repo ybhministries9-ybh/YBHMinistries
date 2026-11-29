@@ -1,24 +1,26 @@
 import type { LucideIcon } from "lucide-react";
 import { RefreshCw } from "lucide-react";
 
-interface ResourceNoticeProps {
+interface NoticeCardProps {
   icon: LucideIcon;
   title: string;
   message: string;
   /** When provided, a "Try again" button is shown that calls this handler. */
   onRetry?: () => void;
+  /** Label for the retry button (pass a translated string where needed). */
+  retryLabel?: string;
 }
 
 const MUTED_TEXT = "#b5b5b5";
 
 /**
- * Centered notice card for the Resources tabs, used when a tab has no items
- * or when its content could not be loaded.
+ * Centered notice card for public pages (Resources, Gallery), used when a
+ * section has no items or when its content could not be loaded.
  *
  * Padding, border and muted text colour are inline styles because the site's
  * precompiled stylesheet has no `py-10`, `border-[#333]` or `text-[#b5b5b5]`.
  */
-export function ResourceNotice({ icon: Icon, title, message, onRetry }: ResourceNoticeProps) {
+export function NoticeCard({ icon: Icon, title, message, onRetry, retryLabel = "Try again" }: NoticeCardProps) {
   return (
     <div className="col-span-full flex justify-center py-12">
       <div
@@ -38,7 +40,7 @@ export function ResourceNotice({ icon: Icon, title, message, onRetry }: Resource
             className="mt-5 inline-flex items-center gap-2 border border-[#FDB813] text-[#FDB813] text-sm font-medium px-4 py-2 rounded-full transition-colors duration-200 hover:bg-[#FDB813] hover:text-black cursor-pointer"
           >
             <RefreshCw className="w-4 h-4" aria-hidden="true" />
-            Try again
+            {retryLabel}
           </button>
         )}
       </div>
