@@ -11,6 +11,30 @@ export default {
     sermons: "Sermons",
     bibleStudies: "Bible Studies"
   },
+  states: {
+    loading: {
+      books: "Loading books...",
+      worship: "Loading worship videos...",
+      sermons: "Loading sermons..."
+    },
+    loadError: {
+      books: "We couldn't load books",
+      worship: "We couldn't load worship songs",
+      sermons: "We couldn't load sermons"
+    },
+    emptyTitle: {
+      books: "No books yet",
+      worship: "No worship songs yet",
+      sermons: "No sermons yet"
+    },
+    emptyMessage: {
+      books: "New books will appear here soon.",
+      worship: "New worship videos will appear here soon.",
+      sermons: "New messages will appear here soon."
+    },
+    loadErrorMessage: "Something went wrong on our side. Try again in a moment.",
+    tryAgain: "Try again"
+  },
   buttons: {
     details: "Details",
     addToCart: "Add to Cart",

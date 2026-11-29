@@ -409,21 +409,21 @@ export function ResourcesPage() {
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
             {loading.books ? (
               <div className="col-span-full text-center py-12">
-                <p className="text-white text-lg">Loading books...</p>
+                <p className="text-white text-lg">{t('states.loading.books')}</p>
               </div>
             ) : failed.books ? (
               <NoticeCard
                 icon={CloudOff}
-                title="We couldn't load books"
-                message="Something went wrong on our side. Try again in a moment."
+                title={t('states.loadError.books')}
+                message={t('states.loadErrorMessage')}
                 variant="error"
-                action={{ label: "Try again", icon: RefreshCw, onClick: () => loadResource('books') }}
+                action={{ label: t('states.tryAgain'), icon: RefreshCw, onClick: () => loadResource('books') }}
               />
             ) : displayResources.books.length === 0 ? (
               <NoticeCard
                 icon={BookOpen}
-                title="No books yet"
-                message="New books will appear here soon."
+                title={t('states.emptyTitle.books')}
+                message={t('states.emptyMessage.books')}
               />
             ) : (
               displayResources.books.map((book, index) => (
@@ -710,21 +710,21 @@ export function ResourcesPage() {
           <div>
             {loading.worship ? (
               <div className="text-center py-12">
-                <p className="text-white text-lg">Loading worship videos...</p>
+                <p className="text-white text-lg">{t('states.loading.worship')}</p>
               </div>
             ) : failed.worship ? (
               <NoticeCard
                 icon={CloudOff}
-                title="We couldn't load worship songs"
-                message="Something went wrong on our side. Try again in a moment."
+                title={t('states.loadError.worship')}
+                message={t('states.loadErrorMessage')}
                 variant="error"
-                action={{ label: "Try again", icon: RefreshCw, onClick: () => loadResource('worship') }}
+                action={{ label: t('states.tryAgain'), icon: RefreshCw, onClick: () => loadResource('worship') }}
               />
             ) : displayResources.worship.length === 0 ? (
               <NoticeCard
                 icon={Music}
-                title="No worship songs yet"
-                message="New worship videos will appear here soon."
+                title={t('states.emptyTitle.worship')}
+                message={t('states.emptyMessage.worship')}
               />
             ) : (
               <>
@@ -790,21 +790,21 @@ export function ResourcesPage() {
           <div>
             {loading.sermons ? (
               <div className="text-center py-12">
-                <p className="text-white text-lg">Loading sermons...</p>
+                <p className="text-white text-lg">{t('states.loading.sermons')}</p>
               </div>
             ) : failed.sermons ? (
               <NoticeCard
                 icon={CloudOff}
-                title="We couldn't load sermons"
-                message="Something went wrong on our side. Try again in a moment."
+                title={t('states.loadError.sermons')}
+                message={t('states.loadErrorMessage')}
                 variant="error"
-                action={{ label: "Try again", icon: RefreshCw, onClick: () => loadResource('sermons') }}
+                action={{ label: t('states.tryAgain'), icon: RefreshCw, onClick: () => loadResource('sermons') }}
               />
             ) : displayResources.sermons.length === 0 ? (
               <NoticeCard
                 icon={Mic}
-                title="No sermons yet"
-                message="New messages will appear here soon."
+                title={t('states.emptyTitle.sermons')}
+                message={t('states.emptyMessage.sermons')}
               />
             ) : (
               <>
