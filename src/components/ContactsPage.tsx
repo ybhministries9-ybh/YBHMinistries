@@ -9,6 +9,8 @@ import { HMSStudentForm } from './HMSStudentForm';
 import GetInTouchSection from './GetInTouchSection';
 import { Worship24Section } from './Worship24Section';
 import { usePathname, useRouter } from "next/navigation";
+import { CloudOff, RefreshCw } from "lucide-react";
+import { NoticeCard } from "./NoticeCard";
 
 // Tab configuration
 const TAB_CONFIG = [
@@ -26,6 +28,10 @@ const TAB_CONFIG = [
 // so their code remains available, but only the keys listed here
 // will render as buttons in the tab bar.
 const VISIBLE_TAB_KEYS = new Set(["student-form", "getintouch", "worship24"]);
+
+// Tabs whose forms save to the database. They are replaced by a notice card
+// while the database is unavailable, so visitors can't submit a form that would fail.
+const FORM_TAB_KEYS = new Set(["student-form", "getintouch", "worship24"]);
 
 export function ContactsPage({ initialTab }: { initialTab?: string } ) {
   const { t } = useTranslation('contact');
@@ -58,6 +64,24 @@ export function ContactsPage({ initialTab }: { initialTab?: string } ) {
     TAB_CONFIG.find(tab => VISIBLE_TAB_KEYS.has(tab.key))?.key ||
     "student-form";
   const [activeTab, setActiveTab] = useState<string>(defaultTab);
+
+  // Database availability for the form tabs (also used by the "Try again" button)
+  const [dbStatus, setDbStatus] = useState<'checking' | 'up' | 'down'>('checking');
+  const checkDatabase = useCallback(async () => {
+    setDbStatus('checking');
+    try {
+      const res = await fetch('/api/health/db');
+      setDbStatus(res.ok ? 'up' : 'down');
+    } catch {
+      setDbStatus('down');
+    }
+  }, []);
+
+  useEffect(() => {
+    checkDatabase();
+  }, [checkDatabase]);
+
+  const formsBlocked = FORM_TAB_KEYS.has(activeTab) && dbStatus !== 'up';
 
   // Keep state in sync with route changes (back/forward, direct URL nav)
   useEffect(() => {
@@ -114,6 +138,23 @@ export function ContactsPage({ initialTab }: { initialTab?: string } ) {
 
       {/* Tab Content */}
       <div role="tabpanel" className="pb-16">
+        {/* Shown instead of a form while the database is being checked or is unavailable */}
+        {formsBlocked && (
+          <div className="container mx-auto px-4 pt-1 pb-12">
+            {dbStatus === 'checking' ? (
+              <p className="text-center text-gray-300 py-12">{t('formsUnavailable.checking')}</p>
+            ) : (
+              <NoticeCard
+                icon={CloudOff}
+                title={t('formsUnavailable.title')}
+                message={t('formsUnavailable.message')}
+                variant="error"
+                action={{ label: t('formsUnavailable.tryAgain'), icon: RefreshCw, onClick: checkDatabase }}
+              />
+            )}
+          </div>
+        )}
+
         {/* Guinness World Records Attempt-2 Tab */}
         {activeTab === "guinness-attempt" && (
           <motion.div
@@ -136,7 +177,7 @@ export function ContactsPage({ initialTab }: { initialTab?: string } ) {
         )}
 
         {/* HMS Student Form Tab */}
-        {activeTab === "student-form" && (
+        {activeTab === "student-form" && !formsBlocked && (
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
@@ -155,7 +196,7 @@ export function ContactsPage({ initialTab }: { initialTab?: string } ) {
         )}
 
         {/* Get In Touch Tab */}
-        {activeTab === "getintouch" && (
+        {activeTab === "getintouch" && !formsBlocked && (
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
@@ -170,7 +211,7 @@ export function ContactsPage({ initialTab }: { initialTab?: string } ) {
         )}
 
         {/* 24 Hours Worship Tab */}
-        {activeTab === "worship24" && (
+        {activeTab === "worship24" && !formsBlocked && (
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}

@@ -12,6 +12,13 @@ export default {
     subtitle: "Get in touch with Yeshua Beth Hallel Ministries"
   },
   
+  formsUnavailable: {
+    checking: "Loading...",
+    title: "Forms are temporarily unavailable",
+    message: "We can't accept submissions right now. Please try again in a little while.",
+    tryAgain: "Try again"
+  },
+
   tabs: {
     guinnessAttempt: "Guinness World Records Attempt-2",
     studentForm: "HMS Student Form",
